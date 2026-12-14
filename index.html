@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>WKM Exit Documents</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:#f3f5f4;color:#1d2b22;font-size:14px}
+header{background:#1b5e20;color:#fff;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h2{margin:0;font-size:17px}
+.badge{padding:2px 8px;border-radius:10px;font-size:12px;font-weight:bold}
+.badge.TEST{background:#ffcc80;color:#5d3a00}.badge.LIVE{background:#c8e6c9;color:#1b5e20}
+header .sp{flex:1}
+nav{display:flex;gap:4px;padding:8px 16px 0;background:#e3ebe5}
+nav button{border:0;background:transparent;padding:8px 14px;cursor:pointer;font-size:14px;border-radius:6px 6px 0 0}
+nav button.on{background:#f3f5f4;font-weight:bold}
+main{padding:14px 16px;max-width:1250px;margin:0 auto}
+.card{background:#fff;border-radius:8px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.card h3{margin:0 0 10px;font-size:15px;color:#1b5e20}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px}
+label{font-size:12px;color:#55645a;display:block}
+input,select,textarea{width:100%;padding:6px 7px;border:1px solid #c4cfc7;border-radius:5px;font-size:14px;font-family:inherit}
+input[type=checkbox]{width:auto}
+table.t{width:100%;border-collapse:collapse}
+table.t th{font-size:12px;text-align:left;color:#55645a;border-bottom:1px solid #dbe3dd;padding:4px}
+table.t td{padding:3px 4px;border-bottom:1px solid #eef2ef}
+table.t input,table.t select{padding:4px 5px}
+.btn{background:#1b5e20;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer;font-size:14px}
+.btn.sec{background:#e3ebe5;color:#1b5e20}
+.btn.red{background:#b3261e}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.warn{color:#b3261e;font-size:12px}
+.ok{color:#1b5e20;font-size:12px}
+.sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sum div{background:#f1f6f2;border-radius:6px;padding:8px}
+.sum b{display:block;font-size:18px}
+.muted{color:#6b7a70;font-size:12px}
+iframe.pv{width:100%;height:900px;border:1px solid #c4cfc7;background:#fff;border-radius:6px}
+.tabs2 button{margin-right:4px}
+#login{max-width:320px;margin:80px auto;text-align:center}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9}
+#modal .box{background:#fff;border-radius:8px;padding:18px;max-width:520px;width:92%}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#263238;color:#fff;padding:9px 16px;border-radius:6px;display:none;z-index:10}
+td.num,th.num{text-align:right}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:#f1f6f2;border:1px solid #dbe3dd;border-radius:6px;padding:5px;margin-top:10px}
+.tbar button{border:1px solid #c4cfc7;background:#fff;border-radius:4px;padding:4px 9px;cursor:pointer;font-size:14px;min-width:32px}
+.tbar button:hover{background:#e3ebe5}
+.tbar select{width:auto;padding:4px}.tbar input[type=color]{width:34px;height:30px;padding:1px}
+.tbar .sep{width:1px;height:22px;background:#c4cfc7;margin:0 3px}
+.fld-demo{background:#e3f2fd;border:1px solid #90caf9;border-radius:3px;padding:0 3px;color:#0d47a1}
+.tplgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.draft{background:#fff8e1;border:1px solid #ffe082;border-radius:6px;padding:6px 10px;font-size:13px;display:none;margin-bottom:10px}
+.link{background:none;border:0;color:#1b5e20;text-decoration:underline;cursor:pointer;font-size:12px;padding:0}
+@media (max-width:700px){
+  header{padding:8px 10px;gap:8px} header h2{font-size:15px}
+  main{padding:8px}
+  .card{padding:10px}
+  .grid{grid-template-columns:1fr 1fr}
+  .btn{padding:10px 12px}
+  input,select{font-size:16px}
+  iframe.pv{height:620px}
+  .tplgrid{grid-template-columns:1fr}
+  #tplText{height:360px !important}
+  table.t{min-width:620px}
+}
+@media (max-width:420px){ .grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+
+<div id="loading" style="padding:40px;text-align:center">Loading…</div>
+<div id="app" style="display:none">
+<header>
+  <h2>WKM Exit Documents</h2>
+  <span id="modeBadge" class="badge"></span>
+  <span class="sp"></span>
+  <span>Next No: <b id="nextNo"></b></span>
+  <span>Made by <select id="adminSel" style="width:auto;padding:3px" onchange="setAdmin(this.value);refresh();sigWarn()"></select>
+  <button class="btn sec" style="padding:3px 8px;font-size:12px" onclick="openSig()">My signature</button></span>
+</header>
+<nav>
+  <button id="tbNew" class="on" onclick="tab('New')">New exit</button>
+  <button id="tbLog" onclick="tab('Log')">Log</button>
+  <button id="tbTpl" onclick="tab('Tpl')">Templates</button>
+</nav>
+<main>
+
+<!-- ================= NEW EXIT ================= -->
+<section id="pgNew">
+  <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
+  <div class="card">
+    <h3>1 · Dispatch</h3>
+    <div class="grid">
+      <div><label>Order</label><select id="fOrder" onchange="onOrder()"></select></div>
+      <div><label>Invoice type <button class="link" onclick="newInvType()">+ new</button></label><select id="fInvType" onchange="onInvType()"></select></div>
+      <div><label>Exit type <button class="link" onclick="newType()">+ new</button></label><select id="fKind" onchange="onKind()"></select></div>
+      <div><label>Party <button class="link" onclick="newParty()">+ new</button></label><select id="fParty" onchange="onParty()"></select></div>
+      <div><label>Date</label><input id="fDate" type="date" onchange="refresh()"></div>
+      <div><label>Delivery terms</label><input id="fTerms" oninput="refresh()"></div>
+      <div><label>Freight</label><input id="fFreight" oninput="refresh()"></div>
+      <div><label>Packing</label><input id="fPacking" oninput="refresh()"></div>
+      <div><label>Export Goods note (column O)</label><input id="fNote"></div>
+      <div><label>Line on delivery note</label><input id="fDnNote" oninput="refresh()"></div>
+    </div>
+    <div id="orderInfo" class="muted" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h3>2 · Packages</h3>
+    <div class="row">
+      <div style="width:70px"><label>How many</label><input id="qN" type="number" value="1" min="1"></div>
+      <div style="width:120px"><label>Type</label><select id="qType"><option>Crate</option><option>Trolley</option></select></div>
+      <div style="width:110px"><label>Starting No</label><input id="qStart" type="number"></div>
+      <button class="btn" onclick="quickAdd()">Add</button>
+      <button class="btn sec" onclick="P.pkgs=[];drawPkgs();refresh()">Clear</button>
+    </div>
+    <div class="scroll"><table class="t" style="margin-top:10px"><thead id="pkgHead"></thead><tbody id="pkgBody"></tbody></table></div>
+    <div id="pkgWarn" class="warn"></div>
+  </div>
+
+  <div class="card">
+    <h3>3 · Value (from Import Goods B/E)</h3>
+    <div class="row">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyProj" checked onchange="drawSources()"> only B/Es of this project</label>
+      <button class="btn sec" onclick="addSource()">+ Add B/E</button>
+      <button class="btn sec" onclick="addLocal()">+ Local / duty-paid line</button>
+    </div>
+    <div class="scroll"><table class="t" style="margin-top:8px"><thead><tr><th>Import B/E (year) · item</th><th class="num">kg</th><th title="Ticked: only kg × production rate goes into the invoice">Local / duty paid</th><th class="num">B/E rate /kg</th><th class="num" title="kg × CIF per kg of the bill">CIF share</th><th class="num">Value in invoice</th><th class="num" title="5% of the invoice value – only goods from outside the UAE">Duty 5%</th><th>Docs</th><th></th></tr></thead><tbody id="srcBody"></tbody></table></div>
+    <div id="srcWarn" class="warn"></div>
+    <div id="bePrev" style="display:none;margin-top:8px"><div class="row"><b id="bePrevT"></b><span style="flex:1"></span><a id="bePrevA" target="_blank" class="link">open in new tab</a> <button class="link" onclick="$('bePrev').style.display='none'">close</button></div><iframe id="bePrevF" style="width:100%;height:520px;border:1px solid #c4cfc7;border-radius:6px"></iframe></div>
+    <div class="sum" style="margin-top:10px">
+      <div>Net kg going out<b id="sNet">0</b></div>
+      <div>kg covered by B/E lines<b id="sCov">0</b></div>
+      <div>Invoice value AED<b id="sVal">0</b></div>
+      <div title="5% of the invoice value of goods from outside the UAE – must be in the customs deposit before you submit the B/E" style="background:#fff3e0">Duty to have in deposit (5%)<b id="sDuty">0</b></div>
+      <div><label>Fix value manually (optional)</label><input id="fOverride" type="number" step="0.01" oninput="refresh()"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>4 · Documents</h3>
+    <div class="row tabs2">
+      <button class="btn sec" onclick="showDoc('Commercial Invoice')">Invoice</button>
+      <button class="btn sec" onclick="showDoc('Packing List')">Packing list</button>
+      <button class="btn sec" onclick="showDoc('Delivery Note')">Delivery note</button>
+      <span class="sp" style="flex:1"></span>
+      <button class="btn sec" onclick="printAll()">Print preview</button>
+      <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
+    </div>
+    <div class="row" style="margin-top:8px;gap:16px">
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optStamp" onchange="refresh()"> Company stamp</label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optSign" onchange="refresh()"> Signature of <b id="signName"></b></label>
+      <span id="sigWarnTxt" class="warn"></span>
+    </div>
+    <div id="genResult" style="margin:8px 0"></div>
+    <iframe id="pv" class="pv"></iframe>
+  </div>
+</section>
+
+<!-- ================= LOG ================= -->
+<section id="pgLog" style="display:none">
+  <div class="card"><h3>Documents made by the app</h3>
+    <div class="scroll"><table class="t"><thead><tr><th>Doc No</th><th>Date</th><th>Type</th><th>Party</th><th>PO</th><th class="num">Net kg</th><th class="num">Value</th><th>Packages</th><th>By</th><th>Mode</th><th>PDF</th><th></th></tr></thead><tbody id="logBody"></tbody></table></div>
+  </div>
+</section>
+
+<!-- ================= TEMPLATES ================= -->
+<section id="pgTpl" style="display:none">
+  <div class="card"><h3>Edit document layout</h3>
+    <div class="row">
+      <div style="width:220px"><select id="tplSel" onchange="loadTpl()"></select></div>
+      <button class="btn" onclick="saveTpl()">Save for everyone</button>
+      <button class="btn sec" onclick="resetTpl()">Reset to original</button>
+      <button class="btn sec" id="codeBtn" onclick="toggleCode()">Code view</button>
+      <span id="tplDirty" class="warn"></span>
+    </div>
+    <div class="tbar" id="tbar">
+      <button title="Undo" onclick="ed('undo')">↶</button><button title="Redo" onclick="ed('redo')">↷</button><span class="sep"></span>
+      <button title="Bold" onclick="ed('bold')"><b>B</b></button><button title="Italic" onclick="ed('italic')"><i>I</i></button><button title="Underline" onclick="ed('underline')"><u>U</u></button>
+      <select title="Text size" onchange="ed('fontSize',this.value);this.selectedIndex=0"><option>Size</option><option value="1">Tiny</option><option value="2">Small</option><option value="3">Normal</option><option value="4">Large</option><option value="5">X-Large</option><option value="6">Huge</option></select>
+      <input type="color" title="Text colour" value="#b00020" onchange="ed('foreColor',this.value)">
+      <span class="sep"></span>
+      <button title="Align left" onclick="ed('justifyLeft')">⯇</button><button title="Centre" onclick="ed('justifyCenter')">≡</button><button title="Align right" onclick="ed('justifyRight')">⯈</button>
+      <span class="sep"></span>
+      <button title="Add a table row below the cursor" onclick="rowAdd()">Row +</button><button title="Delete the table row at the cursor" onclick="rowDel()">Row −</button>
+      <span class="sep"></span>
+      <select id="fldSel" title="Insert a field at the cursor" onchange="insertField(this.value);this.selectedIndex=0"></select>
+    </div>
+    <p class="muted" style="margin:6px 0">Click in the document and type like in Word. <span class="fld-demo">Blue boxes</span> are filled automatically (invoice no, weights…). Rows with a dashed green border repeat once per package / line. The right side shows the real result live.</p>
+    <div class="tplgrid">
+      <div><div class="muted">Design</div><iframe id="tplEd" class="pv"></iframe><textarea id="tplText" style="display:none;width:100%;height:880px;font-family:Consolas,monospace;font-size:12px" oninput="tplPreview(true)"></textarea></div>
+      <div><div class="muted">Live result</div><iframe id="tplPv" class="pv"></iframe></div>
+    </div>
+  </div>
+</section>
+</main>
+</div>
+
+<div id="modal"><div class="box"><div id="modalBody"></div>
+  <p style="text-align:right"><button class="btn sec" onclick="closeModal()">Cancel</button> <button class="btn" id="modalOk">Confirm</button></p></div></div>
+<div id="toast"></div>
+<div id="addModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:11">
+  <div class="box" style="background:#fff;border-radius:8px;padding:16px;max-width:460px;width:94%"><div id="addBody"></div>
+  <p style="text-align:right;margin-bottom:0"><button class="btn sec" onclick="$('addModal').style.display='none'">Cancel</button> <button class="btn" id="addOk">Add</button></p></div>
+</div>
+<div id="sigModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:11">
+  <div class="box" style="background:#fff;border-radius:8px;padding:16px;max-width:560px;width:94%">
+    <h3 style="margin:0 0 6px;color:#1b5e20">Signature – <span id="sigWho"></span></h3>
+    <p class="muted" style="margin:0 0 8px">Sign in the box with your finger or mouse, or upload a photo of your signature on white paper.</p>
+    <canvas id="sigPad" width="520" height="200" style="width:100%;border:1px dashed #9aa;border-radius:6px;touch-action:none;background:#fff"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sec" onclick="sigClear()">Clear</button>
+      <label class="btn sec" style="display:inline-block">Upload photo<input type="file" accept="image/*" style="display:none" onchange="sigUpload(this)"></label>
+      <span style="flex:1"></span>
+      <button class="btn sec" onclick="$('sigModal').style.display='none'">Cancel</button>
+      <button class="btn" onclick="sigSave()">Save my signature</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Saved signature:</p><img id="sigCur" style="max-height:70px;max-width:100%">
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- connection to the Google backend
+const API_URL = 'https://script.google.com/macros/s/AKfycbxdbyYirI1mqysovqyzxzP_-U5yHhBmjFjbex3-rYQZgoOUXSz115nJ-cqN1_CUR4f0uw/exec';
+const LS = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+(function takeKeyFromLink() {
+  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
+  if (m) { LS.set('wkmKey', m[1]); history.replaceState(null, '', location.pathname); }
+})();
+let IMG = { logo: '', stamp: '', sigs: {} };
+
+let PIN = '', B = null, CUR_DOC = 'Commercial Invoice';
+const P = { pkgs: [], srcs: [] };
+
+// ---------------------------------------------------------------- utils
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
+const f2 = x => (Number(x) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const f0 = x => (Number(x) || 0).toLocaleString('en-US', {maximumFractionDigits: 2});
+const pad2 = n => ('0' + n).slice(-2);
+function toast(m, ms) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms || 3000); }
+async function call(fn, ...args) {
+  let r;
+  try {
+    r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ key: LS.get('wkmKey') || '', fn: fn, args: args }) });
+  } catch (e) { throw new Error('No connection to Google. Check the internet and try again.'); }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('Google sent an unexpected reply (HTTP ' + r.status + '). Try again.'); }
+  if (!j.ok) throw new Error(j.error);
+  return j.data;
+}
+function modal(html, ok) { $('modalBody').innerHTML = html; $('modal').style.display = 'flex'; $('modalOk').onclick = () => { closeModal(); ok(); }; }
+function closeModal() { $('modal').style.display = 'none'; }
+
+// ---------------------------------------------------------------- template engine
+function look(ctx, path) { return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), ctx); }
+function render(tpl, ctx) {
+  tpl = tpl.replace(/\{\{([#^])\s*([\w.]+)\s*\}\}([\s\S]*?)\{\{\/\s*\2\s*\}\}/g, (m, t, name, inner) => {
+    const v = look(ctx, name);
+    const empty = v == null || v === false || v === '' || v === 0 || (Array.isArray(v) && !v.length);
+    if (t === '^') return empty ? render(inner, ctx) : '';
+    if (empty) return '';
+    if (Array.isArray(v)) return v.map(it => render(inner, Object.assign({}, ctx, typeof it === 'object' ? it : {'.': it}))).join('');
+    return render(inner, typeof v === 'object' ? Object.assign({}, ctx, v) : ctx);
+  });
+  return tpl.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (m, name) => {
+    const v = look(ctx, name);
+    return esc(v == null ? '' : v).replace(/\n/g, '<br>');
+  });
+}
+
+// ---------------------------------------------------------------- login / boot
+function savedAdmin() { try { return localStorage.getItem('wkmAdmin') || ''; } catch (e) { return ''; } }
+function setAdmin(n) { PIN = n; try { localStorage.setItem('wkmAdmin', n); } catch (e) {} }
+async function start() {
+  PIN = savedAdmin();
+  if (!LS.get('wkmKey')) { $('loading').innerHTML = 'This device is not set up yet.<br>Open the setup link Haroon sent (it ends with <b>#k=…</b>) once on this device.'; return; }
+  $('loading').textContent = 'Loading orders and B/Es…';
+  try {
+    const [boot, img] = await Promise.all([call('getBoot', PIN), call('getAssets')]);
+    B = boot; IMG = img; IMG.sigs = IMG.sigs || {};
+  } catch (e) { $('loading').textContent = e.message || e; return; }
+  if (!PIN || B.admins.indexOf(PIN) < 0) setAdmin(B.admins[0]);
+  $('adminSel').innerHTML = B.admins.map(n => `<option ${n === PIN ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  $('loading').style.display = 'none'; $('app').style.display = 'block';
+  initForm();
+  restoreDraft();
+}
+window.addEventListener('load', start);
+async function reboot() { B = await call('getBoot', PIN); $('nextNo').textContent = B.nextNo; drawSources(); drawPkgs(); refresh(); }
+
+function initForm() {
+  $('modeBadge').textContent = B.mode === 'LIVE' ? 'LIVE' : 'TEST MODE';
+  $('modeBadge').className = 'badge ' + B.mode;
+  $('nextNo').textContent = B.nextNo;
+  $('fDate').value = B.today;
+  $('fTerms').value = B.settings.DELIVERY_TERMS || 'DAP';
+  $('fFreight').value = B.settings.FREIGHT || 'ROAD TRANSPORT';
+  $('fPacking').value = B.settings.PACKING || 'INCLUDED';
+  $('optStamp').checked = String(B.settings.PRINT_STAMP).toUpperCase() !== 'NO';
+  $('optSign').checked = String(B.settings.PRINT_SIGN || 'YES').toUpperCase() !== 'NO';
+  sigWarn();
+  fillKinds(); fillInvTypes();
+  $('fOrder').innerHTML = B.orders.map((o, i) =>
+    `<option value="${i}">${esc(o.po)} · ${esc(o.project)} · ${esc(o.status)}${o.profile ? '' : ' (no profile)'}</option>`).join('');
+  const q = B.orders.findIndex(o => o.profile);
+  if (q > -1) $('fOrder').value = q;
+  $('tplSel').innerHTML = Object.keys(B.templates).map(k => `<option>${esc(k)}</option>`).join('');
+  onOrder(); onKind();
+}
+
+function order() { return B.orders[$('fOrder').value]; }
+function items() { const o = order(); return o && o.profile ? o.profile.items : []; }
+function party() { return B.parties.find(p => p.Name === $('fParty').value) || {}; }
+
+function onOrder() {
+  const o = order();
+  $('orderInfo').innerHTML = o.profile
+    ? `${esc(o.orderDesc)} · Qty ${esc(o.qty)} · Items: ${o.profile.items.map(i => esc(i.code) + ' (' + i.kg + ' kg)').join(', ')}`
+    : `<span class="warn">This order has no profile yet. Add its items in the APP_Orders tab, then reload.</span>`;
+  $('orderInfo').innerHTML += ` · <button class="link" onclick="reloadOrders()">reload orders</button>`;
+  P.pkgs = []; P.srcs = [];
+  suggestStart(); drawPkgs(); drawSources(); refresh();
+}
+function invTypes() { return (B.invTypes && B.invTypes.length) ? B.invTypes : [{ Name: 'COMMERCIAL INVOICE', 'Records exit': 'YES' }, { Name: 'PROFORMA INVOICE', 'Records exit': 'NO' }]; }
+function invType() { return invTypes().find(t => t.Name === $('fInvType').value) || invTypes()[0]; }
+function records() { return String(invType()['Records exit']).toUpperCase() !== 'NO'; }
+function fillInvTypes(sel) {
+  const cur = sel || $('fInvType').value;
+  $('fInvType').innerHTML = invTypes().map(t => `<option>${esc(t.Name)}</option>`).join('');
+  if (cur && invTypes().some(t => t.Name === cur)) $('fInvType').value = cur;
+}
+function onInvType() {
+  $('nextNo').textContent = records() ? B.nextNo : 'PF (not recorded)';
+  refresh();
+}
+function kinds() { return (B.exitTypes && B.exitTypes.length) ? B.exitTypes : [{ Key: 'COATER', Label: 'To powder coater (not for sale)', 'Not for sale': 'YES', 'Delivery note line': 'POWDER COATING WITH PACKAGING' }, { Key: 'CUSTOMER', Label: 'To customer', 'Not for sale': 'NO', 'Delivery note line': '' }]; }
+function kind() { return kinds().find(k => k.Key === $('fKind').value) || kinds()[0]; }
+function fillKinds(sel) {
+  const cur = sel || $('fKind').value;
+  $('fKind').innerHTML = kinds().map(k => `<option value="${esc(k.Key)}">${esc(k.Label)}</option>`).join('');
+  if (cur && kinds().some(k => k.Key === cur)) $('fKind').value = cur;
+}
+function fillParties(sel) {
+  const k = $('fKind').value;
+  const list = B.parties.filter(p => String(p.Type).toUpperCase() === k);
+  $('fParty').innerHTML = list.length ? list.map(p => `<option>${esc(p.Name)}</option>`).join('') : '<option value="">– no party yet, press + new –</option>';
+  if (sel) $('fParty').value = sel;
+}
+function onKind() {
+  fillParties();
+  $('fDnNote').value = kind()['Delivery note line'] || '';
+  onParty();
+}
+function onParty() {
+  const p = party();
+  $('fNote').value = p['Export Goods note'] || p.Name || '';
+  if ($('fKind').value === 'CUSTOMER' && p.Name) $('fNote').value += ' - __ LOT';
+  refresh();
+}
+
+// ---------------------------------------------------------------- packages
+function suggestStart() {
+  const t = $('qType').value.charAt(0);
+  let mx = 0;
+  Object.keys(B.usedPkgs).forEach(k => { if (k.charAt(0) === t) mx = Math.max(mx, Number(k.slice(1)) || 0); });
+  P.pkgs.forEach(p => { if (p.carrier.charAt(0) === t) mx = Math.max(mx, Number(p.no) || 0); });
+  $('qStart').value = mx + 1;
+}
+function quickAdd() {
+  REQ_ID = '';
+  const n = Number($('qN').value) || 1, type = $('qType').value;
+  let no = Number($('qStart').value) || 1;
+  for (let i = 0; i < n; i++) {
+    P.pkgs.push({ carrier: type, no: String(no++), qty: items().map(it => type === 'Crate' ? it.perCrate : (it.perTrolley || it.perCrate)), netManual: '' });
+  }
+  suggestStart(); drawPkgs(); autoSource(); refresh();
+}
+function tare(p) { return p.carrier === 'Crate' ? B.settings.CRATE_TARE : B.settings.TROLLEY_TARE; }
+function pkgNet(p) { return p.netManual !== '' ? Number(p.netManual) : r2(items().reduce((s, it, i) => s + (Number(p.qty[i]) || 0) * it.kg, 0)); }
+function drawPkgs() {
+  const its = items();
+  $('pkgHead').innerHTML = `<tr><th>#</th><th>Type</th><th>No</th>${its.map(i => `<th class="num">${esc(i.part || i.code)} pcs</th>`).join('')}<th class="num">Net kg</th><th class="num">Tare</th><th class="num">Gross</th><th></th></tr>`;
+  $('pkgBody').innerHTML = P.pkgs.map((p, k) => `<tr>
+    <td>${pad2(k + 1)}</td>
+    <td><select onchange="P.pkgs[${k}].carrier=this.value;drawPkgs();refresh()"><option ${p.carrier === 'Crate' ? 'selected' : ''}>Crate</option><option ${p.carrier === 'Trolley' ? 'selected' : ''}>Trolley</option></select></td>
+    <td style="width:80px"><input value="${esc(p.no)}" oninput="P.pkgs[${k}].no=this.value;checkPkgs();refresh()"></td>
+    ${its.map((it, i) => `<td style="width:90px"><input type="number" class="num" value="${p.qty[i]}" oninput="P.pkgs[${k}].qty[${i}]=Number(this.value);drawTotalsOnly(${k});refresh()"></td>`).join('')}
+    <td style="width:100px"><input id="net${k}" type="number" placeholder="${pkgNet(Object.assign({}, p, {netManual: ''}))}" value="${p.netManual}" oninput="P.pkgs[${k}].netManual=this.value;drawTotalsOnly(${k});refresh()"></td>
+    <td class="num">${tare(p)}</td><td class="num" id="gr${k}">${f0(pkgNet(p) + tare(p))}</td>
+    <td><button class="btn sec" onclick="P.pkgs.splice(${k},1);drawPkgs();refresh()">✕</button></td></tr>`).join('');
+  checkPkgs();
+}
+function drawTotalsOnly(k) {
+  const p = P.pkgs[k];
+  $('net' + k).placeholder = pkgNet(Object.assign({}, p, {netManual: ''}));
+  $('gr' + k).textContent = f0(pkgNet(p) + tare(p));
+}
+function checkPkgs() {
+  const w = [], seen = {};
+  P.pkgs.forEach(p => {
+    const key = p.carrier.charAt(0) + p.no;
+    if (B.usedPkgs[key]) w.push(`${p.carrier} ${p.no} is already on ${B.usedPkgs[key]}`);
+    if (seen[key]) w.push(`${p.carrier} ${p.no} appears twice`);
+    seen[key] = 1;
+  });
+  $('pkgWarn').innerHTML = w.map(esc).join('<br>');
+}
+
+// ---------------------------------------------------------------- sources (B/E)
+function billsFor() {
+  const tag = String((order().profile || {})['Project tag'] || '').toUpperCase();
+  return B.bills.filter(b => b.balance > 0 && (!$('onlyProj').checked || !tag || b.project.toUpperCase().indexOf(tag) > -1));
+}
+function bill(be) { return B.bills.find(b => b.be === be); }
+function netKg() { return r2(P.pkgs.reduce((s, p) => s + pkgNet(p), 0)); }
+function autoSource() { if (!P.srcs.length) addLocal(); else if (P.srcs.length === 1) { P.srcs[0].kg = netKg(); drawSources(); } }
+function beYear(b) { const m = String(b.date).match(/(\d{4})\s*$/); if (m) return m[1]; const n = b.be.match(/-(\d{2})-\d+$/); return n ? '20' + n[1] : ''; }
+function billOptions() {
+  const out = [];
+  billsFor().forEach(b => {
+    const head = `${b.be} (${beYear(b)})`;
+    const tail = ` · ${b.supplier} · bal ${f0(b.balance)} kg · ${b.rate.toFixed(3)}/kg`;
+    if (b.lines.length > 1) b.lines.forEach((l, i) => out.push({ v: b.be + '#' + (l.sr || i + 1), t: `${head} · item ${l.sr || i + 1}: ${String(l.desc).slice(0, 45)}${tail}`, b }));
+    else out.push({ v: b.be + '#', t: `${head} · ${String((b.lines[0] || {}).desc || '').slice(0, 45)}${tail}`, b });
+  });
+  return out;
+}
+function addSource() { const o = billOptions()[0]; P.srcs.push({ be: o ? o.b.be : '', item: o ? o.v.split('#')[1] : '', kg: remainingKg(), local: o ? o.b.localDefault : false }); drawSources(); refresh(); }
+function addLocal() { P.srcs.push({ be: '', item: '', kg: remainingKg(), local: true }); drawSources(); refresh(); }
+function remainingKg() { return Math.max(0, r2(netKg() - P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0))); }
+function beRate(s) { const b = bill(s.be); return b ? b.rate : 0; }
+function isImported(s) { return !!s.be && !s.local; }
+function srcRate(s) { return Number(B.settings.PROD_RATE) + (isImported(s) ? beRate(s) : 0); }
+function dutyRate() { const d = B.settings.DUTY_RATE; return d === undefined || d === '' ? 0.05 : Number(d); }
+function previewUrl(u) {
+  let m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/[?&]id=([\w-]+)/);
+  if (m && u.indexOf('/folders/') < 0) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
+  m = u.match(/\/folders\/([\w-]+)/);
+  if (m) return 'https://drive.google.com/embeddedfolderview?id=' + m[1] + '#list';
+  return u;
+}
+function beDocs(be) {
+  const b = bill(be); if (!b || !b.file) return;
+  $('bePrevT').textContent = 'Documents of B/E ' + be + ' (' + b.supplier + ')';
+  $('bePrevA').href = b.file; $('bePrevF').src = previewUrl(b.file); $('bePrev').style.display = 'block';
+}
+function pickSource(k, v) {
+  const [be, item] = v.split('#'); const b = bill(be);
+  P.srcs[k].be = be; P.srcs[k].item = item || ''; P.srcs[k].local = b ? b.localDefault : true;
+  drawSources(); refresh();
+  if (b && b.file) beDocs(be); else $('bePrev').style.display = 'none';
+}
+function drawSources() {
+  const opts = billOptions();
+  $('srcBody').innerHTML = P.srcs.map((s, k) => {
+    const cur = s.be ? s.be + '#' + (s.item || '') : '';
+    const list = ['<option value="">— no B/E (local stock) —</option>'].concat(opts.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`));
+    if (s.be && !opts.some(o => o.v === cur)) list.push(`<option selected value="${esc(cur)}">${esc(s.be)}${s.item ? ' · item ' + esc(s.item) : ''}</option>`);
+    return `<tr><td><select onchange="pickSource(${k}, this.value)">${list.join('')}</select></td>
+      <td style="width:100px"><input type="number" value="${s.kg}" oninput="P.srcs[${k}].kg=Number(this.value);refresh()"></td>
+      <td style="text-align:center"><input type="checkbox" ${s.local ? 'checked' : ''} ${s.be ? '' : 'checked disabled'} onchange="P.srcs[${k}].local=this.checked;refresh()"></td>
+      <td class="num" id="rt${k}"></td><td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td><td>${bill(s.be) && bill(s.be).file ? `<button class="link" onclick="beDocs('${esc(s.be)}')">📎 view</button>` : (s.be ? '<span class="muted">no link</span>' : '')}</td>
+      <td><button class="btn sec" onclick="P.srcs.splice(${k},1);drawSources();refresh()">✕</button></td></tr>`;
+  }).join('');
+}
+function valuation() {
+  let total = 0, imported = false, dutyT = 0;
+  const lines = P.srcs.map(s => {
+    const kg = Number(s.kg) || 0, rate = srcRate(s), v = kg * rate, info = s.be ? kg * beRate(s) : null;
+    const duty = isImported(s) ? v * dutyRate() : 0;
+    if (isImported(s) && kg) imported = true;
+    total += v; dutyT += duty; return { s, kg, rate, v, info, duty };
+  });
+  const addon = imported ? Number(B.settings.MATERIAL_ADDON) || 0 : 0;
+  total = Math.round(total + addon);
+  const ov = $('fOverride').value;
+  return { lines, addon, duty: r2(dutyT), calc: total, value: ov !== '' ? Number(ov) : total, overridden: ov !== '' };
+}
+
+// ---------------------------------------------------------------- data for documents
+function buildData(docNo, isTest) {
+  const o = order(), pr = o.profile || {}, its = items(), S = B.settings, val = valuation(), pa = party();
+  const dims = p => p.carrier === 'Crate' ? S.CRATE_DIM : S.TROLLEY_DIM;
+  const totalsQty = its.map((it, i) => P.pkgs.reduce((s, p) => s + (Number(p.qty[i]) || 0), 0));
+  const sets = totalsQty.length ? Math.min(...totalsQty) : 0;
+  const parts = totalsQty.reduce((a, b) => a + b, 0);
+  const net = netKg(), tareT = P.pkgs.reduce((s, p) => s + tare(p), 0);
+  const kinds = [...new Set(P.pkgs.map(p => p.carrier))];
+  const pkgNosLabel = kinds.length === 1 ? (kinds[0] === 'Crate' ? 'STEEL CRATE NO' : 'TROLLEY NO') : 'CRATE / TROLLEY NO';
+  const pkgNos = P.pkgs.map(p => (kinds.length > 1 ? p.carrier.charAt(0) : '') + p.no).join(', ');
+  const d = new Date($('fDate').value + 'T00:00:00');
+  const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
+
+  const dnRows = [], plRows = [];
+  P.pkgs.forEach((p, k) => {
+    let first = true;
+    its.forEach((it, i) => {
+      const q = Number(p.qty[i]) || 0; if (!q) return;
+      dnRows.push({ pkg: first ? pad2(k + 1) : '', dims: first ? dims(p) : '', qty: q, desc: it.desc.split('\n')[0],
+        net: first ? f2(pkgNet(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
+      plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '',
+        item: it.part || it.code, qty: q, net: first ? f2(pkgNet(p)) : '', tare: first ? f2(tare(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
+      first = false;
+    });
+  });
+
+  const invLines = []; let sr = 1;
+  const allKg = val.lines.reduce((s, l) => s + l.kg, 0);
+  const localBes = val.lines.filter(l => l.s.be && l.s.local).map(l => l.s.be + (l.s.item ? ' item ' + l.s.item : '')).join(', ');
+  if (allKg) invLines.push({ sr: sr++, title: 'PRODUCTION COST', note: 'All material × ' + f2(S.PROD_RATE) + ' AED/kg' + (localBes ? ' (local / duty paid: B/E ' + localBes + ')' : ''), unit: 'Kgs', qty: f0(allKg), unitPrice: f2(S.PROD_RATE), amount: f2(allKg * S.PROD_RATE) });
+  val.lines.filter(l => isImported(l.s) && l.kg).forEach(l => {
+    const b = bill(l.s.be) || {};
+    invLines.push({ sr: sr++, title: 'IMPORT GOODS CIF VALUE', note: 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ' · CIF ' + f2(b.cif) + ' ÷ ' + f0(b.totalKg) + ' kg', unit: 'Kgs', qty: f0(l.kg), unitPrice: beRate(l.s).toFixed(4), amount: f2(l.kg * beRate(l.s)) });
+  });
+  if (val.addon) invLines.push({ sr: sr++, title: 'ADDITION (BOE CALCULATION)', unit: '', qty: '', unitPrice: '', amount: f2(val.addon) });
+  if (val.overridden) invLines.push({ sr: '', title: 'VALUE FIXED MANUALLY', note: 'Calculated ' + f2(val.calc), unit: '', qty: '', unitPrice: '', amount: '' });
+
+  return {
+    invTitle: invType().Name, docNo: records() ? docNo : 'PROFORMA', isTest, img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
+    showStamp: $('optStamp').checked, showSign: $('optSign').checked && !!IMG.sigs[PIN],
+    showSig: $('optStamp').checked || ($('optSign').checked && !!IMG.sigs[PIN]),
+    dateLong: pad2(d.getDate()) + '-' + mon + '-' + d.getFullYear(),
+    kind: $('fKind').value, party: pa,
+    notForSale: String(kind()['Not for sale']).toUpperCase() === 'YES' ? S.NOT_FOR_SALE : '',
+    terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
+    projectTitle: pr['Project title'] || o.project, ourRef: pr['Our ref'] || '', poLabel: pr['PO label'] || o.po,
+    hsCode: pr['HS code'] || '', goodsShort: pr['Goods short'] || '', origin: S.ORIGIN, warehouse: S.WAREHOUSE,
+    footerAddress: S.FOOTER_ADDRESS, footerContact: S.FOOTER_CONTACT, dnNote: $('fDnNote').value,
+    items: its.map((it, i) => ({ code: it.code, desc: it.desc, part: it.part, kg: it.kg, qty: totalsQty[i] })),
+    dnRows, plRows, invLines, pkgNosLabel, pkgNos,
+    pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
+    totals: { packages: P.pkgs.length, sets, parts, net: f2(net), tare: f2(tareT), gross: f2(net + tareT), value: f2(val.value), duty: f2(val.duty) },
+    raw: { net, gross: r2(net + tareT), sets, parts, value: val.value }
+  };
+}
+
+// ---------------------------------------------------------------- draft (kept on this device until generated)
+const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride', 'onlyProj', 'optStamp', 'optSign'];
+let RESTORING = false, REQ_ID = '';
+function saveDraft() {
+  if (RESTORING || !B) return;
+  if (!P.pkgs.length) { LS.del('wkmDraft'); return; }
+  const f = {};
+  DRAFT_FIELDS.forEach(id => f[id] = $(id).type === 'checkbox' ? $(id).checked : $(id).value);
+  LS.set('wkmDraft', JSON.stringify({ po: order().po, f, pkgs: P.pkgs, srcs: P.srcs, reqId: REQ_ID, at: Date.now() }));
+}
+function restoreDraft() {
+  let d; try { d = JSON.parse(LS.get('wkmDraft') || 'null'); } catch (e) { d = null; }
+  if (!d || !d.pkgs || !d.pkgs.length) return;
+  const oi = B.orders.findIndex(o => o.po === d.po);
+  if (oi < 0) return;
+  RESTORING = true;
+  $('fOrder').value = oi; onOrder();
+  fillInvTypes(d.f.fInvType); fillKinds(d.f.fKind); onKind();
+  $('fParty').value = d.f.fParty; onParty();
+  DRAFT_FIELDS.forEach(id => { if (d.f[id] == null) return; if ($(id).type === 'checkbox') $(id).checked = d.f[id]; else $(id).value = d.f[id]; });
+  P.pkgs = d.pkgs; P.srcs = d.srcs || []; REQ_ID = d.reqId || '';
+  drawPkgs(); drawSources(); suggestStart();
+  RESTORING = false; refresh();
+  $('draftBar').style.display = 'block';
+}
+function discardDraft() {
+  LS.del('wkmDraft'); REQ_ID = ''; P.pkgs = []; P.srcs = []; $('fOverride').value = '';
+  $('draftBar').style.display = 'none'; drawPkgs(); drawSources(); suggestStart(); refresh();
+}
+async function reloadOrders() {
+  toast('Reloading orders from Order Status…');
+  try { B.orders = await call('refreshOrders'); initForm(); toast('Orders reloaded'); } catch (e) { toast(e.message || e, 6000); }
+}
+
+// ---------------------------------------------------------------- refresh / preview
+let _rt;
+function refresh() { clearTimeout(_rt); _rt = setTimeout(_refresh, 150); }
+function _refresh() {
+  if (!B) return;
+  const val = valuation();
+  val.lines.forEach((l, k) => { if ($('rt' + k)) { $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : '–'; $('bv' + k).textContent = l.info == null ? '–' : f2(l.info) + (l.s.local ? ' (local – not counted)' : ''); $('vl' + k).textContent = f2(l.v); $('vl' + k).title = isImported(l.s) ? 'CIF share + production cost' : 'production cost only'; $('dt' + k).textContent = l.duty ? f2(l.duty) : '–'; } });
+  const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
+  $('sNet').textContent = f0(n); $('sCov').textContent = f0(cov);
+  $('sVal').textContent = f2(val.calc) + (val.addon ? ' (incl. +' + val.addon + ')' : '');
+  $('sDuty').textContent = f2(val.duty);
+  const w = [];
+  if (Math.abs(n - cov) > 0.01) w.push(`B/E lines cover ${f0(cov)} kg but ${f0(n)} kg is going out`);
+  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > b.balance) w.push(`${s.be} has only ${f0(b.balance)} kg left`); });
+  $('srcWarn').innerHTML = w.map(esc).join('<br>');
+  showDoc(CUR_DOC);
+  saveDraft();
+}
+function showDoc(name) {
+  CUR_DOC = name;
+  const html = render(B.templates[name] || '', buildData(B.nextNo, B.mode === 'TEST'));
+  $('pv').srcdoc = '<html><body style="margin:10px">' + html + '</body></html>';
+}
+function allDocsHtml(docNo, isTest) {
+  const d = buildData(docNo, isTest);
+  return '<html><body style="margin:0">' + ['Commercial Invoice', 'Packing List', 'Delivery Note']
+    .map(n => render(B.templates[n] || '', d)).join('<div style="page-break-after:always"></div>') + '</body></html>';
+}
+function printAll(docNo) {
+  const f = document.createElement('iframe'); f.style.position = 'fixed'; f.style.right = '0'; f.style.bottom = '0'; f.style.width = '0'; f.style.height = '0'; f.style.border = '0';
+  document.body.appendChild(f);
+  f.srcdoc = allDocsHtml(docNo || B.nextNo, B.mode === 'TEST').replace('<body', '<head><style>@page{size:A4;margin:10mm}</style></head><body');
+  f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+}
+
+// ---------------------------------------------------------------- generate
+function problems() {
+  const e = [], o = order();
+  if (!o.profile) e.push('Order has no profile');
+  if (!P.pkgs.length) e.push('No packages');
+  if (!party().Name) e.push('No party chosen');
+  const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
+  if (Math.abs(n - cov) > 0.01) e.push('B/E kg does not match net kg');
+  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > b.balance) e.push(s.be + ' over balance'); });
+  if ($('pkgWarn').textContent) e.push('Package number warnings (see section 2)');
+  return e;
+}
+function askGenerate() {
+  if (!REQ_ID) { REQ_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, ''); saveDraft(); }
+  const e = problems();
+  const d = buildData(B.nextNo, B.mode === 'TEST');
+  const hard = e.filter(x => x.indexOf('warning') === -1);
+  if (hard.length) { modal('<b>Fix first:</b><br>' + hard.map(esc).join('<br>'), () => {}); return; }
+  modal(`<h3 style="margin-top:0">${records() ? 'Generate ' + esc(B.nextNo) : 'Make ' + esc(invType().Name)}?</h3>
+    <p>${esc(kind().Label)}: <b>${esc(party().Name)}</b><br>
+    Order ${esc(d.poLabel)} · ${d.totals.packages} packages (${esc(d.pkgNos)})<br>
+    ${d.totals.sets} complete cages · net ${d.totals.net} kg · gross ${d.totals.gross} kg<br>
+    Value: <b>AED ${d.totals.value}</b>${valuation().duty ? ' · customs duty 5%: AED ' + d.totals.duty : ''}</p>
+    ${e.length ? '<p class="warn">' + e.map(esc).join('<br>') + '</p>' : ''}
+    <p class="muted">${!records() ? 'Not recorded as an exit: no WKM number used, nothing written to Export Goods or B/E balances. PDF saved in the log.' : B.mode === 'LIVE' ? 'LIVE: this uses the number and writes to Export Goods.' : 'TEST MODE: writes to "Export Goods (APP TEST)" only, PDF marked TEST.'}</p>`, doGenerate);
+}
+async function doGenerate() {
+  $('genBtn').disabled = true; $('genResult').textContent = 'Saving…';
+  const d = buildData(B.nextNo, B.mode === 'TEST');
+  const payload = {
+    date: $('fDate').value, kind: $('fKind').value, party: party(), po: order().po,
+    exportNote: $('fNote').value, dnNote: $('fDnNote').value,
+    terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
+    packages: P.pkgs.map(p => ({ carrier: p.carrier, no: p.no, qty: p.qty, net: pkgNet(p), tare: tare(p) })),
+    sources: P.srcs, valueOverride: $('fOverride').value, reqId: REQ_ID, invType: invType().Name, value: d.raw.value,
+    sets: d.raw.sets, parts: d.raw.parts, netKg: d.raw.net, grossKg: d.raw.gross
+  };
+  try {
+    const res = await call('generate', payload, PIN);
+    if (res.value !== d.raw.value) toast('Server value ' + res.value + ' used (preview showed ' + d.raw.value + ')', 6000);
+    if (!payload.valueOverride && res.value !== d.raw.value) $('fOverride').value = res.value;
+    const html = allDocsHtml(res.docNo, res.mode === 'TEST').replace(/>PROFORMA</g, '>' + esc(res.docNo) + '<');
+    $('genResult').innerHTML = `<span class="ok">${esc(res.docNo)} saved to ${esc(res.sheet)} row ${res.row}. Making PDF…</span>`;
+    const url = await call('savePdf', res.docNo, html, PIN);
+    $('genResult').innerHTML = `<span class="ok"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row} · <a href="${esc(url)}" target="_blank">Open PDF</a></span>
+      <button class="btn sec" onclick="printAll('${esc(res.docNo)}')">Print</button>`;
+    REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none';
+    await reboot();
+    P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh();
+  } catch (e) {
+    $('genResult').innerHTML = '<span class="warn">' + esc(e.message || e) + '</span>';
+  }
+  $('genBtn').disabled = false;
+}
+
+// ---------------------------------------------------------------- log / templates
+function tab(n) {
+  if (TPL_DIRTY && n !== 'Tpl' && !confirmLeave()) return;
+  ['New', 'Log', 'Tpl'].forEach(x => { $('pg' + x).style.display = x === n ? '' : 'none'; $('tb' + x).className = x === n ? 'on' : ''; });
+  if (n === 'Log') loadLog();
+  if (n === 'Tpl') loadTpl();
+}
+function exportBE(docNo) {
+  addDialog(`<h3 style="margin:0 0 8px;color:#1b5e20">Export B/E for ${esc(docNo)}</h3>
+    <label>B/E number</label><input id="ebNo" placeholder="1-1-55-1-26-128226">
+    <label style="margin-top:8px">B/E date</label><input id="ebDate" type="date" value="${B.today}">
+    <p class="muted">Fills columns C and D of this document's Export Goods row.</p>`, async () => {
+      $('addOk').disabled = true;
+      try { const r = await call('setExportBE', docNo, $('ebNo').value, $('ebDate').value, PIN); $('addModal').style.display = 'none'; toast('Saved in ' + r.sheet + ' row ' + r.row); }
+      catch (e) { toast(e.message || e, 6000); }
+      $('addOk').disabled = false;
+    });
+}
+function confirmLeave() { toast('Template changes not saved – press "Save for everyone" or "Reset" first', 5000); return false; }
+async function loadLog() {
+  $('logBody').innerHTML = '<tr><td colspan="12">Loading…</td></tr>';
+  const rows = await call('getLog', PIN);
+  $('logBody').innerHTML = rows.map(r => `<tr><td><b>${esc(r['Doc No'])}</b></td><td>${esc(r['Date'])}</td><td>${esc(r['Exit type'])}</td><td>${esc(r['Party'])}</td><td>${esc(r['Order PO'])}</td>
+    <td class="num">${f0(r['Net kg'])}</td><td class="num">${f2(r['Value AED'])}</td><td>${esc(r['Crate/Trolley Nos'])}</td><td>${esc(r['Made by'])}</td><td>${esc(r['Mode'])}</td>
+    <td>${r['PDF'] ? `<a href="${esc(r['PDF'])}" target="_blank">PDF</a>` : ''}</td>
+    <td>${/!\d+$/.test(String(r['Export row'])) ? `<button class="link" onclick="exportBE('${esc(r['Doc No'])}')">add export B/E</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="12">Nothing yet</td></tr>';
+}
+// ---------------------------------------------------------------- quick add: party / exit type
+function addDialog(html, ok) { $('addBody').innerHTML = html; $('addModal').style.display = 'flex'; $('addOk').onclick = ok; setTimeout(() => { const i = $('addBody').querySelector('input,textarea'); if (i) i.focus(); }, 50); }
+function newParty() {
+  addDialog(`<h3 style="margin:0 0 8px;color:#1b5e20">New party – ${esc(kind().Label)}</h3>
+    <label>Name (as it should print)</label><input id="npName" placeholder="e.g. AL NOOR POWDER COATING LLC">
+    <label style="margin-top:8px">Address (optional)</label><textarea id="npAddr" rows="3" placeholder="City, Emirate / Country, phone…"></textarea>
+    <p class="muted">Everything else is filled for you; it can be changed later in the APP_Parties tab.</p>`, async () => {
+      const name = $('npName').value.trim(); if (!name) { toast('Type the name'); return; }
+      $('addOk').disabled = true;
+      try {
+        B.parties = await call('addParty', { Name: name, Address: $('npAddr').value, Type: $('fKind').value });
+        $('addModal').style.display = 'none'; fillParties(name.toUpperCase()); onParty(); toast('Added ' + name.toUpperCase());
+      } catch (e) { toast(e.message || e, 6000); }
+      $('addOk').disabled = false;
+    });
+}
+function newInvType() {
+  addDialog(`<h3 style="margin:0 0 8px;color:#1b5e20">New invoice type</h3>
+    <label>Name (prints as the invoice heading)</label><input id="niName" placeholder="e.g. TAX INVOICE / SAMPLE INVOICE">
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:14px;color:#1d2b22"><input type="checkbox" id="niRec" checked> Records an exit (uses the WKM number, writes Export Goods and B/E balance)</label>`, async () => {
+      const name = $('niName').value.trim(); if (!name) { toast('Type a name'); return; }
+      $('addOk').disabled = true;
+      try { B.invTypes = await call('addInvoiceType', { Name: name, records: $('niRec').checked }); $('addModal').style.display = 'none'; fillInvTypes(name.toUpperCase()); onInvType(); toast('Added ' + name.toUpperCase()); }
+      catch (e) { toast(e.message || e, 6000); }
+      $('addOk').disabled = false;
+    });
+}
+function newType() {
+  addDialog(`<h3 style="margin:0 0 8px;color:#1b5e20">New exit type</h3>
+    <label>Name</label><input id="ntName" placeholder="e.g. To galvanizer / Return to supplier / Sample">
+    <label style="display:flex;gap:6px;align-items:center;margin-top:10px;font-size:14px;color:#1d2b22"><input type="checkbox" id="ntNfs"> Not for sale (goods come back – print the not-for-sale line)</label>
+    <label style="margin-top:8px">Line on delivery note (optional)</label><input id="ntDn" placeholder="e.g. FOR GALVANIZING – TO BE RETURNED">`, async () => {
+      const label = $('ntName').value.trim(); if (!label) { toast('Type a name'); return; }
+      $('addOk').disabled = true;
+      try {
+        B.exitTypes = await call('addExitType', { Label: label, nfs: $('ntNfs').checked, dn: $('ntDn').value });
+        $('addModal').style.display = 'none';
+        const k = B.exitTypes[B.exitTypes.length - 1].Key; fillKinds(k); onKind(); toast('Added "' + label + '" – now add its party with + new');
+      } catch (e) { toast(e.message || e, 6000); }
+      $('addOk').disabled = false;
+    });
+}
+
+// ---------------------------------------------------------------- signatures (one per admin; stamp is shared)
+function sigWarn() {
+  $('signName').textContent = PIN;
+  $('sigWarnTxt').innerHTML = IMG.sigs[PIN] ? '' : 'No signature saved for ' + esc(PIN) + ' – <button class="link" onclick="openSig()">add it</button>';
+}
+let SIG_DRAWN = false;
+function openSig() {
+  $('sigWho').textContent = PIN; $('sigCur').src = IMG.sigs[PIN] || ''; sigClear();
+  $('sigModal').style.display = 'flex';
+  const c = $('sigPad'), x = c.getContext('2d');
+  if (!c._wired) {
+    c._wired = 1; let down = false;
+    const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.addEventListener('pointerdown', e => { down = true; SIG_DRAWN = true; x.beginPath(); x.moveTo(...pos(e)); c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', e => { if (!down) return; x.lineTo(...pos(e)); x.strokeStyle = '#2a2adf'; x.lineWidth = 3; x.lineCap = 'round'; x.lineJoin = 'round'; x.stroke(); });
+    c.addEventListener('pointerup', () => down = false);
+  }
+}
+function sigClear() { const c = $('sigPad'); c.getContext('2d').clearRect(0, 0, c.width, c.height); SIG_DRAWN = false; }
+function sigUpload(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const im = new Image();
+  im.onload = () => {
+    const c = $('sigPad'), x = c.getContext('2d'); sigClear();
+    const k = Math.min(c.width / im.width, c.height / im.height);
+    x.drawImage(im, (c.width - im.width * k) / 2, (c.height - im.height * k) / 2, im.width * k, im.height * k);
+    // paper -> transparent, ink -> blue
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) { const l = (p[i] + p[i + 1] + p[i + 2]) / 3; if (l > 170) p[i + 3] = 0; else { p[i] = 42; p[i + 1] = 42; p[i + 2] = 223; p[i + 3] = 255; } }
+    x.putImageData(d, 0, 0); SIG_DRAWN = true; URL.revokeObjectURL(im.src);
+  };
+  im.src = URL.createObjectURL(f); inp.value = '';
+}
+function sigTrimmed() {
+  const c = $('sigPad'), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let i = 0; i < c.width; i++) if (d[(y * c.width + i) * 4 + 3] > 20) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return '';
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 9; o.height = y1 - y0 + 9;
+  o.getContext('2d').drawImage(c, x0 - 4, y0 - 4, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL('image/png');
+}
+async function sigSave() {
+  if (!SIG_DRAWN) { toast('Sign in the box or upload a photo first'); return; }
+  const uri = sigTrimmed(); if (!uri) { toast('The box is empty'); return; }
+  try { await call('saveSignature', PIN, uri); IMG.sigs[PIN] = uri; $('sigModal').style.display = 'none'; sigWarn(); refresh(); toast('Signature saved for ' + PIN); }
+  catch (e) { toast(e.message || e, 6000); }
+}
+
+// ---------------------------------------------------------------- Word-style template editor
+// The stored template keeps {{fields}} and {{#lists}}. In the editor, list markers become hidden
+// comments, fields become blue chips and the logo/stamp show as real pictures; saving turns it back.
+const ED_CSS = `<style>
+body{margin:10px;outline:none}
+.fld{background:#e3f2fd;border:1px solid #90caf9;border-radius:3px;padding:0 2px;color:#0d47a1;font-size:90%;white-space:nowrap}
+[data-wkmloop]{outline:1px dashed #2e7d32;outline-offset:-1px}
+.wm{pointer-events:none;opacity:.5}
+</style>`;
+const FIELDS = [['docNo','Invoice / document no'],['invTitle','Invoice type (heading)'],['dateLong','Date'],['party.Name','Party name'],['party.Address','Party address'],
+  ['terms','Delivery terms'],['freight','Freight'],['packing','Packing'],['projectTitle','Project title'],['ourRef','Our reference'],
+  ['poLabel','Customer PO'],['hsCode','HS code'],['goodsShort','Goods (short)'],['origin','Origin'],['warehouse','Warehouse'],
+  ['pkgNosLabel','Crate/trolley label'],['pkgNos','Crate/trolley numbers'],['pkgSummary','Package summary'],['dnNote','Delivery-note line'],
+  ['notForSale','Not-for-sale text'],['totals.packages','Total packages'],['totals.sets','Complete cages'],['totals.parts','Total parts'],
+  ['totals.net','Total net kg'],['totals.tare','Total tare kg'],['totals.gross','Total gross kg'],['totals.value','Total value AED'],['totals.duty','Customs duty 5% AED'],
+  ['madeBy','Made by (admin name)'],['footerAddress','Footer address'],['footerContact','Footer contact']];
+let CODE_MODE = false, TPL_DIRTY = false;
+
+function edDoc() { return $('tplEd').contentDocument; }
+function toEditor(tpl) {
+  return tpl.replace(/\{\{([#^\/])\s*([\w.]+)\s*\}\}/g, '<!--WKM:$1$2-->');
+}
+function decorate(doc) {
+  // fields -> chips (text only, never inside attributes)
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT), texts = [];
+  while (walker.nextNode()) if (/\{\{[\w.]+\}\}/.test(walker.currentNode.nodeValue) && !walker.currentNode.parentNode.closest('style')) texts.push(walker.currentNode);
+  texts.forEach(t => {
+    const frag = doc.createDocumentFragment();
+    t.nodeValue.split(/(\{\{[\w.]+\}\})/).forEach(part => {
+      if (/^\{\{[\w.]+\}\}$/.test(part)) {
+        const sp = doc.createElement('span'); sp.className = 'fld'; sp.contentEditable = 'false'; sp.textContent = part;
+        const f = FIELDS.find(x => '{{' + x[0] + '}}' === part); if (f) sp.title = f[1];
+        frag.appendChild(sp);
+      } else if (part) frag.appendChild(doc.createTextNode(part));
+    });
+    t.parentNode.replaceChild(frag, t);
+  });
+  // logo / stamp / signature
+  doc.querySelectorAll('img').forEach(im => {
+    const m = (im.getAttribute('src') || '').match(/\{\{img\.(\w+)\}\}/);
+    if (m) { im.setAttribute('data-tsrc', im.getAttribute('src')); im.src = m[1] === 'sign' ? (IMG.sigs[PIN] || '') : (IMG[m[1]] || ''); }
+  });
+  // mark repeating rows
+  const cm = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT), opens = [];
+  while (cm.nextNode()) { const v = cm.currentNode.nodeValue; if (/^WKM:#/.test(v)) opens.push(cm.currentNode); }
+  opens.forEach(c => {
+    const name = c.nodeValue.slice(5);
+    if (!/Rows$|Lines$|^items$/.test(name)) return;
+    for (let n = c.nextSibling; n; n = n.nextSibling) {
+      if (n.nodeType === 8 && n.nodeValue === 'WKM:/' + name) break;
+      if (n.nodeType === 1 && n.tagName === 'TR') { n.setAttribute('data-wkmloop', name); n.title = 'Repeats for every ' + name.replace(/Rows|Lines/, ' line'); }
+    }
+  });
+}
+function fromEditor() {
+  const body = edDoc().body.cloneNode(true);
+  body.querySelectorAll('span.fld').forEach(sp => sp.replaceWith(sp.ownerDocument.createTextNode(sp.textContent)));
+  body.querySelectorAll('img[data-tsrc]').forEach(im => { im.setAttribute('src', im.getAttribute('data-tsrc')); im.removeAttribute('data-tsrc'); });
+  body.querySelectorAll('[data-wkmloop]').forEach(el => { el.removeAttribute('data-wkmloop'); el.removeAttribute('title'); });
+  return body.innerHTML.replace(/<!--WKM:([#^\/])([\w.]+)-->/g, '{{$1$2}}');
+}
+function loadTpl() {
+  const name = $('tplSel').value, tpl = B.templates[name] || '';
+  $('fldSel').innerHTML = '<option>Insert field…</option>' + FIELDS.map(f => `<option value="${f[0]}">${esc(f[1])}</option>`).join('');
+  TPL_DIRTY = false; $('tplDirty').textContent = '';
+  $('tplText').value = tpl;
+  if (CODE_MODE) { tplPreview(false); return; }
+  const f = $('tplEd');
+  f.onload = () => {
+    const d = f.contentDocument;
+    decorate(d);
+    d.body.contentEditable = 'true';
+    try { d.execCommand('styleWithCSS', false, true); } catch (e) {}
+    const changed = () => { markDirty(); clearTimeout(f._t); f._t = setTimeout(() => tplPreview(true), 250); };
+    d.addEventListener('input', changed); d.addEventListener('keyup', changed);
+    tplPreview(false);
+  };
+  f.srcdoc = '<html><head>' + ED_CSS + '</head><body>' + toEditor(tpl) + '</body></html>';
+}
+function currentTpl() { return CODE_MODE ? $('tplText').value : fromEditor(); }
+function markDirty() { TPL_DIRTY = true; $('tplDirty').textContent = 'Not saved yet'; }
+function tplPreview(dirty) {
+  if (dirty) markDirty();
+  let html;
+  try { html = render(currentTpl(), buildData(B.nextNo, B.mode === 'TEST')); } catch (e) { html = '<p style="color:red">' + esc(e.message) + '</p>'; }
+  $('tplPv').srcdoc = '<html><body style="margin:10px">' + html + '</body></html>';
+}
+function ed(cmd, val) {
+  if (CODE_MODE) return;
+  const d = edDoc(); $('tplEd').contentWindow.focus();
+  d.execCommand(cmd, false, val == null ? null : val);
+  markDirty(); tplPreview(true);
+}
+function insertField(name) {
+  if (!name || CODE_MODE) return;
+  $('tplEd').contentWindow.focus();
+  edDoc().execCommand('insertHTML', false, '<span class="fld" contenteditable="false">{{' + name + '}}</span>&nbsp;');
+  tplPreview(true);
+}
+function curRow() {
+  const sel = $('tplEd').contentWindow.getSelection();
+  if (!sel || !sel.anchorNode) return null;
+  const n = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+  return n.closest ? n.closest('tr') : null;
+}
+function rowAdd() {
+  const tr = curRow(); if (!tr) { toast('Click inside a table row first'); return; }
+  const nr = tr.cloneNode(true);
+  nr.querySelectorAll('td,th').forEach(c => c.innerHTML = '&nbsp;');
+  tr.after(nr); tplPreview(true);
+}
+function rowDel() {
+  const tr = curRow(); if (!tr) { toast('Click inside a table row first'); return; }
+  if (tr.hasAttribute('data-wkmloop')) { toast('This row repeats for every line – delete it in Code view if you really mean it', 5000); return; }
+  tr.remove(); tplPreview(true);
+}
+function toggleCode() {
+  if (!CODE_MODE) { $('tplText').value = fromEditor(); }
+  CODE_MODE = !CODE_MODE;
+  $('tplEd').style.display = CODE_MODE ? 'none' : ''; $('tplText').style.display = CODE_MODE ? '' : 'none';
+  $('tbar').style.opacity = CODE_MODE ? .4 : 1; $('codeBtn').textContent = CODE_MODE ? 'Design view' : 'Code view';
+  if (!CODE_MODE) { const keep = TPL_DIRTY, name = $('tplSel').value, saved = B.templates[name]; B.templates[name] = $('tplText').value; loadTpl(); B.templates[name] = saved; if (keep) markDirty(); }
+}
+async function saveTpl() {
+  const n = $('tplSel').value, html = currentTpl();
+  try { await call('saveTemplate', n, html, PIN); B.templates[n] = html; TPL_DIRTY = false; $('tplDirty').textContent = ''; toast('Saved – all admins now get this layout'); refresh(); }
+  catch (e) { toast(e.message || e, 6000); }
+}
+function resetTpl() {
+  modal('Put <b>' + esc($('tplSel').value) + '</b> back to the original layout?', async () => {
+    const html = await call('resetTemplate', $('tplSel').value, PIN);
+    B.templates[$('tplSel').value] = html; loadTpl(); refresh(); toast('Reset done');
+  });
+}
+</script>
+</body>
+</html>
