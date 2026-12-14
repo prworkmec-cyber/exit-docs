@@ -231,10 +231,25 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-(function takeKeyFromLink() {
-  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
-  if (m) { LS.set('wkmKey', m[1]); history.replaceState(null, '', location.pathname); }
-})();
+const IN_GAS = !!(window.google && google.script && google.script.run);
+const KEY_READY = new Promise(done => {
+  function take(hash) {
+    const m = String(hash || '').match(/k=([A-Za-z0-9]+)/);
+    if (m) LS.set('wkmKey', m[1]);
+    return !!m;
+  }
+  if (IN_GAS) {
+    try {
+      google.script.url.getLocation(loc => {
+        if (take(loc.hash)) { try { google.script.history.replace(null, null, ''); } catch (e) {} }
+        done();
+      });
+    } catch (e) { done(); }
+  } else {
+    if (take(location.hash)) history.replaceState(null, '', location.pathname);
+    done();
+  }
+});
 let IMG = { logo: '', stamp: '', sigs: {} };
 
 let PIN = '', B = null, CUR_DOC = 'Commercial Invoice';
@@ -249,6 +264,15 @@ const f0 = x => (Number(x) || 0).toLocaleString('en-US', {maximumFractionDigits:
 const pad2 = n => ('0' + n).slice(-2);
 function toast(m, ms) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms || 3000); }
 async function call(fn, ...args) {
+  if (IN_GAS) {
+    const body = JSON.stringify({ key: LS.get('wkmKey') || '', fn: fn, args: args });
+    return new Promise((res, rej) => {
+      google.script.run
+        .withSuccessHandler(t => { let j; try { j = JSON.parse(t); } catch (e) { return rej(new Error('Google sent an unexpected reply. Try again.')); } j.ok ? res(j.data) : rej(new Error(j.error)); })
+        .withFailureHandler(e => rej(new Error((e && e.message) || 'No connection to Google. Check the internet and try again.')))
+        .api(body);
+    });
+  }
   let r;
   try {
     r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ key: LS.get('wkmKey') || '', fn: fn, args: args }) });
@@ -282,6 +306,7 @@ function render(tpl, ctx) {
 function savedAdmin() { try { return localStorage.getItem('wkmAdmin') || ''; } catch (e) { return ''; } }
 function setAdmin(n) { PIN = n; try { localStorage.setItem('wkmAdmin', n); } catch (e) {} }
 async function start() {
+  await KEY_READY;
   PIN = savedAdmin();
   if (!LS.get('wkmKey')) { $('loading').innerHTML = 'This device is not set up yet.<br>Open the setup link Haroon sent (it ends with <b>#k=…</b>) once on this device.'; return; }
   $('loading').textContent = 'Loading orders and B/Es…';
