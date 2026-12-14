@@ -38,6 +38,10 @@ table.t input,table.t select{padding:4px 5px}
 .sum div{background:#f1f6f2;border-radius:6px;padding:8px}
 .sum b{display:block;font-size:18px}
 .muted{color:#6b7a70;font-size:12px}
+.becard{border:1px solid #c4cfc7;border-radius:8px;padding:10px;margin-top:10px;background:#fbfdfb}
+.becard .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.becard .desc{font-size:12px;white-space:pre-line;max-width:340px}
+tfoot td{font-weight:bold;border-top:2px solid #1b5e20}
 iframe.pv{width:100%;height:900px;border:1px solid #c4cfc7;background:#fff;border-radius:6px}
 .tabs2 button{margin-right:4px}
 #login{max-width:320px;margin:80px auto;text-align:center}
@@ -111,32 +115,36 @@ td.num,th.num{text-align:right}
 
   <div class="card">
     <h3>2 · Packages</h3>
-    <div class="row">
-      <div style="width:70px"><label>How many</label><input id="qN" type="number" value="1" min="1"></div>
-      <div style="width:120px"><label>Type</label><select id="qType"><option>Crate</option><option>Trolley</option></select></div>
-      <div style="width:110px"><label>Starting No</label><input id="qStart" type="number"></div>
+    <div class="row" style="align-items:flex-end">
+      <div style="width:150px"><label>How many to add</label><input id="qN" type="number" value="1" min="1" oninput="qHint()"></div>
+      <div style="width:120px"><label>Type</label><select id="qType" onchange="suggestStart()"><option>Crate</option><option>Trolley</option></select></div>
+      <div style="width:150px"><label>First crate / trolley No.</label><input id="qStart" type="number" oninput="qHint()"></div>
       <button class="btn" onclick="quickAdd()">Add</button>
-      <button class="btn sec" onclick="P.pkgs=[];drawPkgs();refresh()">Clear</button>
+      <button class="btn sec" onclick="P.pkgs=[];drawPkgs();refresh()">Clear all</button>
     </div>
-    <div class="scroll"><table class="t" style="margin-top:10px"><thead id="pkgHead"></thead><tbody id="pkgBody"></tbody></table></div>
+    <div class="muted" id="qHintTxt" style="margin-top:4px"></div>
+    <div class="scroll"><table class="t" style="margin-top:10px"><thead id="pkgHead"></thead><tbody id="pkgBody"></tbody><tfoot id="pkgFoot"></tfoot></table></div>
     <div id="pkgWarn" class="warn"></div>
   </div>
 
   <div class="card">
     <h3>3 · Value (from Import Goods B/E)</h3>
-    <div class="row">
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="onlyProj" checked onchange="drawSources()"> only B/Es of this project</label>
-      <button class="btn sec" onclick="addSource()">+ Add B/E</button>
-      <button class="btn sec" onclick="addLocal()">+ Local / duty-paid line</button>
+    <div class="row" style="align-items:flex-end">
+      <div style="flex:1;min-width:280px"><label>Find import B/E – type any part of the number (e.g. 146276) and pick it</label>
+        <input id="beFind" list="beList" placeholder="type B/E number…" autocomplete="off" onchange="beFindPick()" onkeydown="if(event.key==='Enter')beFindPick()"></div>
+      <button class="btn sec" onclick="addLocal()">+ Local / duty-paid material (no B/E)</button>
     </div>
-    <div class="scroll"><table class="t" style="margin-top:8px"><thead><tr><th>Import B/E (year) · item</th><th class="num">kg</th><th title="Ticked: only kg × production rate goes into the invoice">Local / duty paid</th><th class="num">B/E rate /kg</th><th class="num" title="kg × CIF per kg of the bill">CIF share</th><th class="num">Value in invoice</th><th class="num" title="5% of the invoice value – only goods from outside the UAE">Duty 5%</th><th>Docs</th><th></th></tr></thead><tbody id="srcBody"></tbody></table></div>
+    <datalist id="beList"></datalist>
+    <div id="beCards"></div>
     <div id="srcWarn" class="warn"></div>
-    <div id="bePrev" style="display:none;margin-top:8px"><div class="row"><b id="bePrevT"></b><span style="flex:1"></span><a id="bePrevA" target="_blank" class="link">open in new tab</a> <button class="link" onclick="$('bePrev').style.display='none'">close</button></div><iframe id="bePrevF" style="width:100%;height:520px;border:1px solid #c4cfc7;border-radius:6px"></iframe></div>
+    <div id="bePrev" style="display:none;margin-top:8px"><div class="row"><b id="bePrevT"></b><span style="flex:1"></span><a id="bePrevA" target="_blank" class="link">open in new tab</a> <button class="link" onclick="$('bePrev').style.display='none'">close</button></div><div id="bePrevNone" class="warn" style="display:none"></div><iframe id="bePrevF" style="width:100%;height:520px;border:1px solid #c4cfc7;border-radius:6px"></iframe></div>
     <div class="sum" style="margin-top:10px">
       <div>Net kg going out<b id="sNet">0</b></div>
       <div>kg covered by B/E lines<b id="sCov">0</b></div>
       <div>Invoice value AED<b id="sVal">0</b></div>
-      <div title="5% of the invoice value of goods from outside the UAE – must be in the customs deposit before you submit the B/E" style="background:#fff3e0">Duty to have in deposit (5%)<b id="sDuty">0</b></div>
+      <div title="5% of the invoice value of goods from outside the UAE" style="background:#fff3e0">Customs duty 5%<b id="sDuty">0</b></div>
+      <div title="Customs charge for the export B/E (setting EXPORT_CHARGE)" style="background:#fff3e0">Customs charges<b id="sChg">0</b></div>
+      <div title="Duty + customs charges – must be in the customs deposit before you submit the B/E" style="background:#ffe0b2">Total needed in deposit<b id="sDep">0</b></div>
       <div><label>Fix value manually (optional)</label><input id="fOverride" type="number" step="0.01" oninput="refresh()"></div>
     </div>
   </div>
@@ -400,6 +408,13 @@ function suggestStart() {
   Object.keys(B.usedPkgs).forEach(k => { if (k.charAt(0) === t) mx = Math.max(mx, Number(k.slice(1)) || 0); });
   P.pkgs.forEach(p => { if (p.carrier.charAt(0) === t) mx = Math.max(mx, Number(p.no) || 0); });
   $('qStart').value = mx + 1;
+  qHint();
+}
+function qHint() {
+  const n = Math.max(1, Number($('qN').value) || 1), t = $('qType').value, st = Number($('qStart').value) || 1;
+  const nos = []; for (let i = 0; i < n; i++) nos.push(st + i);
+  const per = items().map(it => (t === 'Crate' ? it.perCrate : (it.perTrolley || it.perCrate)) + ' × ' + (it.part || it.code)).join(' + ');
+  $('qHintTxt').textContent = 'Will add: ' + nos.map(x => t + ' ' + x).join(', ') + (per ? ' – each with ' + per + ' (from the order; change in the table if different)' : '');
 }
 function quickAdd() {
   REQ_ID = '';
@@ -414,21 +429,32 @@ function tare(p) { return p.carrier === 'Crate' ? B.settings.CRATE_TARE : B.sett
 function pkgNet(p) { return p.netManual !== '' ? Number(p.netManual) : r2(items().reduce((s, it, i) => s + (Number(p.qty[i]) || 0) * it.kg, 0)); }
 function drawPkgs() {
   const its = items();
-  $('pkgHead').innerHTML = `<tr><th>#</th><th>Type</th><th>No</th>${its.map(i => `<th class="num">${esc(i.part || i.code)} pcs</th>`).join('')}<th class="num">Net kg</th><th class="num">Tare</th><th class="num">Gross</th><th></th></tr>`;
+  $('pkgHead').innerHTML = `<tr><th>#</th><th>Type</th><th>No</th>${its.map(i => `<th class="num">${esc(i.part || i.code)} pcs</th>`).join('')}<th class="num">Net kg</th><th class="num">Gross kg</th><th></th></tr>`;
   $('pkgBody').innerHTML = P.pkgs.map((p, k) => `<tr>
     <td>${pad2(k + 1)}</td>
     <td><select onchange="P.pkgs[${k}].carrier=this.value;drawPkgs();refresh()"><option ${p.carrier === 'Crate' ? 'selected' : ''}>Crate</option><option ${p.carrier === 'Trolley' ? 'selected' : ''}>Trolley</option></select></td>
-    <td style="width:80px"><input value="${esc(p.no)}" oninput="P.pkgs[${k}].no=this.value;checkPkgs();refresh()"></td>
+    <td style="width:80px"><input value="${esc(p.no)}" oninput="P.pkgs[${k}].no=this.value;checkPkgs();drawFoot();refresh()"></td>
     ${its.map((it, i) => `<td style="width:90px"><input type="number" class="num" value="${p.qty[i]}" oninput="P.pkgs[${k}].qty[${i}]=Number(this.value);drawTotalsOnly(${k});refresh()"></td>`).join('')}
     <td style="width:100px"><input id="net${k}" type="number" placeholder="${pkgNet(Object.assign({}, p, {netManual: ''}))}" value="${p.netManual}" oninput="P.pkgs[${k}].netManual=this.value;drawTotalsOnly(${k});refresh()"></td>
-    <td class="num">${tare(p)}</td><td class="num" id="gr${k}">${f0(pkgNet(p) + tare(p))}</td>
+    <td class="num" id="gr${k}" title="net + ${tare(p)} kg ${p.carrier.toLowerCase()} weight">${f0(pkgNet(p) + tare(p))}</td>
     <td><button class="btn sec" onclick="P.pkgs.splice(${k},1);drawPkgs();refresh()">✕</button></td></tr>`).join('');
+  drawFoot();
   checkPkgs();
+}
+function drawFoot() {
+  const its = items();
+  if (!P.pkgs.length) { $('pkgFoot').innerHTML = ''; return; }
+  const kinds = [...new Set(P.pkgs.map(p => p.carrier))];
+  const summary = kinds.map(k => { const n = P.pkgs.filter(p => p.carrier === k).length; return n + ' ' + k.toLowerCase() + (n > 1 ? 's' : ''); }).join(' + ');
+  const nos = P.pkgs.map(p => p.no).join(', ');
+  const net = netKg(), gross = r2(P.pkgs.reduce((s, p) => s + pkgNet(p) + tare(p), 0));
+  $('pkgFoot').innerHTML = `<tr><td colspan="3">TOTAL: ${esc(summary)}<div class="muted" style="font-weight:normal">No. ${esc(nos)}</div></td>${its.map((it, i) => `<td class="num">${f0(P.pkgs.reduce((s, p) => s + (Number(p.qty[i]) || 0), 0))}</td>`).join('')}<td class="num">${f2(net)}</td><td class="num">${f2(gross)}</td><td></td></tr>`;
 }
 function drawTotalsOnly(k) {
   const p = P.pkgs[k];
   $('net' + k).placeholder = pkgNet(Object.assign({}, p, {netManual: ''}));
   $('gr' + k).textContent = f0(pkgNet(p) + tare(p));
+  drawFoot();
 }
 function checkPkgs() {
   const w = [], seen = {};
@@ -442,61 +468,96 @@ function checkPkgs() {
 }
 
 // ---------------------------------------------------------------- sources (B/E)
-function billsFor() {
-  const tag = String((order().profile || {})['Project tag'] || '').toUpperCase();
-  return B.bills.filter(b => b.balance > 0 && (!$('onlyProj').checked || !tag || b.project.toUpperCase().indexOf(tag) > -1));
-}
 function bill(be) { return B.bills.find(b => b.be === be); }
+function bLine(s) { const b = bill(s.be); return b ? (b.lines.find(l => l.sr === String(s.item || '')) || null) : null; }
 function netKg() { return r2(P.pkgs.reduce((s, p) => s + pkgNet(p), 0)); }
-function autoSource() { if (!P.srcs.length) addLocal(); else if (P.srcs.length === 1) { P.srcs[0].kg = netKg(); drawSources(); } }
-function beYear(b) { const m = String(b.date).match(/(\d{4})\s*$/); if (m) return m[1]; const n = b.be.match(/-(\d{2})-\d+$/); return n ? '20' + n[1] : ''; }
-function billOptions() {
-  const out = [];
-  billsFor().forEach(b => {
-    const head = `${b.be} (${beYear(b)})`;
-    const tail = ` · ${b.supplier} · bal ${f0(b.balance)} kg · ${b.rate.toFixed(3)}/kg`;
-    if (b.lines.length > 1) b.lines.forEach((l, i) => out.push({ v: b.be + '#' + (l.sr || i + 1), t: `${head} · item ${l.sr || i + 1}: ${String(l.desc).slice(0, 45)}${tail}`, b }));
-    else out.push({ v: b.be + '#', t: `${head} · ${String((b.lines[0] || {}).desc || '').slice(0, 45)}${tail}`, b });
-  });
-  return out;
+function autoSource() {
+  if (!P.srcs.length) addLocal(true);
+  else if (P.srcs.length === 1) { P.srcs[0].kg = netKg(); drawSources(); }
 }
-function addSource() { const o = billOptions()[0]; P.srcs.push({ be: o ? o.b.be : '', item: o ? o.v.split('#')[1] : '', kg: remainingKg(), local: o ? o.b.localDefault : false }); drawSources(); refresh(); }
-function addLocal() { P.srcs.push({ be: '', item: '', kg: remainingKg(), local: true }); drawSources(); refresh(); }
+function beYear(b) { const m = String(b.date).match(/(\d{4})\s*$/); if (m) return m[1]; const n = b.be.match(/-(\d{2})-\d+$/); return n ? '20' + n[1] : ''; }
+function fillBeList() {
+  $('beList').innerHTML = B.bills.map(b => `<option value="${esc(b.be)}">${esc([b.date, b.supplier, String((b.lines[0] || {}).desc || '').split('\n')[0].slice(0, 40), b.lines.length > 1 ? b.lines.length + ' items' : '', b.totalKg ? 'bal ' + f0(b.balance) + ' kg' : ''].filter(String).join(' · '))}</option>`).join('');
+}
+function beFindPick() {
+  const v = $('beFind').value.replace(/\s+/g, '').trim(); if (!v) return;
+  let b = bill(v);
+  if (!b) { const m = B.bills.filter(x => x.be.indexOf(v) > -1); if (m.length === 1) b = m[0]; else { toast(m.length ? m.length + ' B/Es match – pick one from the list' : 'No B/E ' + v + ' in Import Goods'); return; } }
+  $('beFind').value = '';
+  addBe(b.be);
+}
+function addBe(be) {
+  const b = bill(be); if (!b) return;
+  if (P.srcs.some(s => s.be === be)) { toast('B/E ' + be + ' is already added'); beDocs(be); return; }
+  P.srcs = P.srcs.filter(s => !(s.auto && !s.be)); // drop the automatic local line
+  const ls = b.lines.length ? b.lines : [{ sr: '' }];
+  ls.forEach(l => P.srcs.push({ be: be, item: l.sr, kg: 0, local: b.localDefault }));
+  if (ls.length === 1) P.srcs[P.srcs.length - 1].kg = remainingKg();
+  REQ_ID = '';
+  drawSources(); refresh(); beDocs(be);
+}
+function removeBe(be) { P.srcs = P.srcs.filter(s => s.be !== be); drawSources(); refresh(); if ($('bePrevT').dataset.be === be) $('bePrev').style.display = 'none'; }
+function addLocal(auto) { P.srcs.push({ be: '', item: '', kg: remainingKg(), local: true, auto: !!auto }); drawSources(); refresh(); }
 function remainingKg() { return Math.max(0, r2(netKg() - P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0))); }
-function beRate(s) { const b = bill(s.be); return b ? b.rate : 0; }
+function beRate(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); return l ? l.rate : b.rate; }
+function lineBal(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); return l ? Math.min(l.balance, b.balance) : b.balance; }
 function isImported(s) { return !!s.be && !s.local; }
 function srcRate(s) { return Number(B.settings.PROD_RATE) + (isImported(s) ? beRate(s) : 0); }
 function dutyRate() { const d = B.settings.DUTY_RATE; return d === undefined || d === '' ? 0.05 : Number(d); }
 function previewUrl(u) {
-  let m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/[?&]id=([\w-]+)/);
+  let m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/drive\.google\.com.*[?&]id=([\w-]+)/);
   if (m && u.indexOf('/folders/') < 0) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
-  m = u.match(/\/folders\/([\w-]+)/);
+  m = u.match(/drive\.google\.com\/drive\/folders\/([\w-]+)/);
   if (m) return 'https://drive.google.com/embeddedfolderview?id=' + m[1] + '#list';
-  return u;
+  return u; // My Cloud share links and others open as they are
 }
 function beDocs(be) {
-  const b = bill(be); if (!b || !b.file) return;
-  $('bePrevT').textContent = 'Documents of B/E ' + be + ' (' + b.supplier + ')';
-  $('bePrevA').href = b.file; $('bePrevF').src = previewUrl(b.file); $('bePrev').style.display = 'block';
+  const b = bill(be); if (!b) return;
+  $('bePrevT').textContent = 'Documents of B/E ' + be + ' · ' + b.supplier; $('bePrevT').dataset.be = be;
+  $('bePrev').style.display = 'block';
+  if (b.file) {
+    $('bePrevNone').style.display = 'none'; $('bePrevF').style.display = 'block'; $('bePrevA').style.display = '';
+    $('bePrevA').href = b.file; if ($('bePrevF').src !== previewUrl(b.file)) $('bePrevF').src = previewUrl(b.file);
+  } else {
+    $('bePrevF').style.display = 'none'; $('bePrevA').style.display = 'none';
+    $('bePrevNone').style.display = 'block'; $('bePrevNone').textContent = 'No documents link in Import Goods column S for this B/E (row ' + b.row + ').';
+  }
 }
-function pickSource(k, v) {
-  const [be, item] = v.split('#'); const b = bill(be);
-  P.srcs[k].be = be; P.srcs[k].item = item || ''; P.srcs[k].local = b ? b.localDefault : true;
-  drawSources(); refresh();
-  if (b && b.file) beDocs(be); else $('bePrev').style.display = 'none';
+function lineRow(s, k, b) {
+  const l = bLine(s) || { sr: '', desc: (b.lines[0] || {}).desc || '', code: '', stock: b.totalKg, unit: 'KG', balance: b.balance };
+  return `<tr>
+    <td class="c">${esc(l.sr || '–')}</td>
+    <td><div class="desc">${esc(l.desc)}</div>${l.code ? `<div class="muted">${esc(l.code)}</div>` : ''}</td>
+    <td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit || '') : '–'}${l.cif && b.perItem ? `<div class="muted">CIF ${f2(l.cif)}</div>` : ''}</td>
+    <td class="num">${f0(lineBal(s))}</td>
+    <td class="num" id="rt${k}"></td>
+    <td style="width:100px"><input type="number" min="0" value="${s.kg || ''}" placeholder="0" oninput="P.srcs[${k}].kg=Number(this.value);REQ_ID='';refresh()"></td>
+    <td style="text-align:center"><input type="checkbox" ${s.local ? 'checked' : ''} onchange="P.srcs[${k}].local=this.checked;refresh()"></td>
+    <td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td></tr>`;
 }
 function drawSources() {
-  const opts = billOptions();
-  $('srcBody').innerHTML = P.srcs.map((s, k) => {
-    const cur = s.be ? s.be + '#' + (s.item || '') : '';
-    const list = ['<option value="">— no B/E (local stock) —</option>'].concat(opts.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`));
-    if (s.be && !opts.some(o => o.v === cur)) list.push(`<option selected value="${esc(cur)}">${esc(s.be)}${s.item ? ' · item ' + esc(s.item) : ''}</option>`);
-    return `<tr><td><select onchange="pickSource(${k}, this.value)">${list.join('')}</select></td>
-      <td style="width:100px"><input type="number" value="${s.kg}" oninput="P.srcs[${k}].kg=Number(this.value);refresh()"></td>
-      <td style="text-align:center"><input type="checkbox" ${s.local ? 'checked' : ''} ${s.be ? '' : 'checked disabled'} onchange="P.srcs[${k}].local=this.checked;refresh()"></td>
-      <td class="num" id="rt${k}"></td><td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td><td>${bill(s.be) && bill(s.be).file ? `<button class="link" onclick="beDocs('${esc(s.be)}')">📎 view</button>` : (s.be ? '<span class="muted">no link</span>' : '')}</td>
-      <td><button class="btn sec" onclick="P.srcs.splice(${k},1);drawSources();refresh()">✕</button></td></tr>`;
+  fillBeList();
+  const bes = [...new Set(P.srcs.filter(s => s.be).map(s => s.be))];
+  let html = bes.map(be => {
+    const b = bill(be);
+    if (!b) return `<div class="becard"><b>B/E ${esc(be)}</b> – not found in Import Goods any more <button class="btn sec" onclick="removeBe('${esc(be)}')">✕ remove</button></div>`;
+    const rows = P.srcs.map((s, k) => s.be === be ? lineRow(s, k, b) : '').join('');
+    const facts = [b.supInv && 'Supplier invoice ' + b.supInv + (b.invDate ? ' (' + b.invDate + ')' : ''), b.poNo && 'PO ' + b.poNo + (b.poDate ? ' (' + b.poDate + ')' : ''), b.project && 'Project ' + b.project, b.note && 'Note: ' + b.note].filter(Boolean).join(' · ');
+    return `<div class="becard">
+      <div class="hd"><b>B/E ${esc(b.be)}</b><span>(${beYear(b)}) · ${esc(b.date)} · ${esc(b.supplier)}</span><span style="flex:1"></span>
+        <button class="btn sec" onclick="beDocs('${esc(b.be)}')">📎 documents</button><button class="btn sec" onclick="removeBe('${esc(b.be)}')">✕ remove</button></div>
+      <div class="muted">${esc(facts)}</div>
+      <div style="margin-top:4px">Bill CIF <b>AED ${f2(b.cif)}</b> · Stock <b>${f0(b.totalKg)} kg</b> · ${b.perItem ? 'each item has its own CIF' : 'CIF per kg <b>' + b.rate.toFixed(4) + '</b>'} · Balance <b>${f0(b.balance)} kg</b>${b.released ? ' (' + f0(b.released) + ' kg already released by the app)' : ''}</div>
+      <div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Item</th><th>Description</th><th class="num">Stock in B/E</th><th class="num">Balance</th><th class="num">CIF /kg</th><th>Use kg</th><th title="Ticked: only kg × production rate goes into the invoice">Local / duty paid</th><th class="num">CIF share</th><th class="num">Value in invoice</th><th class="num">Duty 5%</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`;
   }).join('');
+  const locals = P.srcs.map((s, k) => s.be ? '' : `<tr><td>Local / duty-paid material (no B/E) – production cost only</td>
+      <td style="width:110px"><input type="number" min="0" value="${s.kg}" oninput="P.srcs[${k}].kg=Number(this.value);P.srcs[${k}].auto=false;REQ_ID='';refresh()"></td>
+      <td class="num" id="rt${k}"></td><td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td>
+      <td><button class="btn sec" onclick="P.srcs.splice(${k},1);drawSources();refresh()">✕</button></td></tr>`).join('');
+  if (locals) html += `<div class="becard"><div class="scroll"><table class="t"><thead><tr><th></th><th>kg</th><th class="num">Rate</th><th class="num"></th><th class="num">Value in invoice</th><th class="num">Duty</th><th></th></tr></thead><tbody>${locals}</tbody></table></div></div>`;
+  if (!html) html = '<p class="muted">No material lines yet – add packages first, then find the import B/E above.</p>';
+  $('beCards').innerHTML = html;
 }
 function valuation() {
   let total = 0, imported = false, dutyT = 0;
@@ -531,7 +592,7 @@ function buildData(docNo, isTest) {
     let first = true;
     its.forEach((it, i) => {
       const q = Number(p.qty[i]) || 0; if (!q) return;
-      dnRows.push({ pkg: first ? pad2(k + 1) : '', dims: first ? dims(p) : '', qty: q, desc: it.desc.split('\n')[0],
+      dnRows.push({ pkg: first ? pad2(k + 1) + ' · ' + p.carrier + ' ' + p.no : '', dims: first ? dims(p) : '', qty: q, desc: it.desc.split('\n')[0],
         net: first ? f2(pkgNet(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
       plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '',
         item: it.part || it.code, qty: q, net: first ? f2(pkgNet(p)) : '', tare: first ? f2(tare(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
@@ -545,7 +606,8 @@ function buildData(docNo, isTest) {
   if (allKg) invLines.push({ sr: sr++, title: 'PRODUCTION COST', note: 'All material × ' + f2(S.PROD_RATE) + ' AED/kg' + (localBes ? ' (local / duty paid: B/E ' + localBes + ')' : ''), unit: 'Kgs', qty: f0(allKg), unitPrice: f2(S.PROD_RATE), amount: f2(allKg * S.PROD_RATE) });
   val.lines.filter(l => isImported(l.s) && l.kg).forEach(l => {
     const b = bill(l.s.be) || {};
-    invLines.push({ sr: sr++, title: 'IMPORT GOODS CIF VALUE', note: 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ' · CIF ' + f2(b.cif) + ' ÷ ' + f0(b.totalKg) + ' kg', unit: 'Kgs', qty: f0(l.kg), unitPrice: beRate(l.s).toFixed(4), amount: f2(l.kg * beRate(l.s)) });
+    const ln = bLine(l.s), own = b.perItem && ln;
+    invLines.push({ sr: sr++, title: 'IMPORT GOODS CIF VALUE', note: 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ' · CIF ' + f2(own ? ln.cif : b.cif) + ' ÷ ' + f0(own ? ln.stock : b.totalKg) + ' kg', unit: 'Kgs', qty: f0(l.kg), unitPrice: beRate(l.s).toFixed(4), amount: f2(l.kg * beRate(l.s)) });
   });
   if (val.addon) invLines.push({ sr: sr++, title: 'ADDITION (BOE CALCULATION)', unit: '', qty: '', unitPrice: '', amount: f2(val.addon) });
   if (val.overridden) invLines.push({ sr: '', title: 'VALUE FIXED MANUALLY', note: 'Calculated ' + f2(val.calc), unit: '', qty: '', unitPrice: '', amount: '' });
@@ -570,7 +632,7 @@ function buildData(docNo, isTest) {
 }
 
 // ---------------------------------------------------------------- draft (kept on this device until generated)
-const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride', 'onlyProj', 'optStamp', 'optSign'];
+const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride', 'optStamp', 'optSign'];
 let RESTORING = false, REQ_ID = '';
 function saveDraft() {
   if (RESTORING || !B) return;
@@ -609,14 +671,16 @@ function refresh() { clearTimeout(_rt); _rt = setTimeout(_refresh, 150); }
 function _refresh() {
   if (!B) return;
   const val = valuation();
-  val.lines.forEach((l, k) => { if ($('rt' + k)) { $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : '–'; $('bv' + k).textContent = l.info == null ? '–' : f2(l.info) + (l.s.local ? ' (local – not counted)' : ''); $('vl' + k).textContent = f2(l.v); $('vl' + k).title = isImported(l.s) ? 'CIF share + production cost' : 'production cost only'; $('dt' + k).textContent = l.duty ? f2(l.duty) : '–'; } });
+  val.lines.forEach((l, k) => { if ($('rt' + k)) { $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : f2(B.settings.PROD_RATE) + '/kg'; $('bv' + k).textContent = l.info == null ? '–' : f2(l.info) + (l.s.local ? ' (local – not counted)' : ''); $('vl' + k).textContent = f2(l.v); $('vl' + k).title = isImported(l.s) ? 'CIF share + production cost' : 'production cost only'; $('dt' + k).textContent = l.duty ? f2(l.duty) : '–'; } });
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
   $('sNet').textContent = f0(n); $('sCov').textContent = f0(cov);
   $('sVal').textContent = f2(val.calc) + (val.addon ? ' (incl. +' + val.addon + ')' : '');
   $('sDuty').textContent = f2(val.duty);
+  const chg = records() ? Number(B.settings.EXPORT_CHARGE != null && B.settings.EXPORT_CHARGE !== '' ? B.settings.EXPORT_CHARGE : 120) : 0;
+  $('sChg').textContent = f2(chg); $('sDep').textContent = f2(val.duty + chg);
   const w = [];
   if (Math.abs(n - cov) > 0.01) w.push(`B/E lines cover ${f0(cov)} kg but ${f0(n)} kg is going out`);
-  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > b.balance) w.push(`${s.be} has only ${f0(b.balance)} kg left`); });
+  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > lineBal(s) + 0.001) w.push(`${s.be}${s.item ? ' item ' + s.item : ''} has only ${f0(lineBal(s))} left`); if (b && s.kg && !s.local && !beRate(s)) w.push(`${s.be}${s.item ? ' item ' + s.item : ''}: no CIF per kg in Import Goods (no KG stock) – value can't be worked out, fix the sheet or type the value manually`); });
   $('srcWarn').innerHTML = w.map(esc).join('<br>');
   showDoc(CUR_DOC);
   saveDraft();
@@ -646,7 +710,7 @@ function problems() {
   if (!party().Name) e.push('No party chosen');
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
   if (Math.abs(n - cov) > 0.01) e.push('B/E kg does not match net kg');
-  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > b.balance) e.push(s.be + ' over balance'); });
+  P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > lineBal(s) + 0.001) e.push(s.be + (s.item ? ' item ' + s.item : '') + ' over balance'); });
   if ($('pkgWarn').textContent) e.push('Package number warnings (see section 2)');
   return e;
 }
@@ -672,7 +736,7 @@ async function doGenerate() {
     exportNote: $('fNote').value, dnNote: $('fDnNote').value,
     terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
     packages: P.pkgs.map(p => ({ carrier: p.carrier, no: p.no, qty: p.qty, net: pkgNet(p), tare: tare(p) })),
-    sources: P.srcs, valueOverride: $('fOverride').value, reqId: REQ_ID, invType: invType().Name, value: d.raw.value,
+    sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, invType: invType().Name, value: d.raw.value,
     sets: d.raw.sets, parts: d.raw.parts, netKg: d.raw.net, grossKg: d.raw.gross
   };
   try {
