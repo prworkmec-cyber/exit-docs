@@ -736,8 +736,10 @@ function copySheet(k) {
   startCopy();
   const po = (r.po.match(/\d{4}/) || [''])[0];
   if (po) setOrderPo(po);
-  const up = (r.party || '').toUpperCase();
-  const pt = B.parties.find(x => up && (up.indexOf(String(x['Export Goods note'] || '').toUpperCase()) > -1 || String(x['Export Goods note'] || '').toUpperCase().indexOf(up) > -1));
+  // match the party loosely: "SUN SHINE POWEDER COATING UAQ" -> SUNSHINE POWDER COATING (first word of the party name, letters only)
+  const hay = ((r.party || '') + ' ' + (r.cages || '')).toUpperCase().replace(/[^A-Z]/g, '');
+  const key = x => String(x.Name).toUpperCase().split(/\s+/)[0].replace(/[^A-Z]/g, '');
+  const pt = B.parties.find(x => key(x).length > 3 && hay.indexOf(key(x)) > -1);
   if (pt) { fillKinds(pt.Type); onKind(); fillParties(pt.Name); onParty(); }
   const cages = parseInt(r.cages, 10) || 0, per = (items()[0] || {}).perCrate || 0;
   const n = cages && per ? Math.max(1, Math.round(cages / per)) : 0;
