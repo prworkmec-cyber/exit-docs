@@ -83,7 +83,7 @@ td.num,th.num{text-align:right}
 <div id="app" style="display:none">
 <header>
   <h2>WKM Exit Documents</h2>
-  <span id="modeBadge" class="badge"></span>
+  <span id="modeBadge" class="badge" style="cursor:pointer" title="Click to switch TEST / LIVE" onclick="toggleMode()"></span>
   <span class="sp"></span>
   <span>Next No: <b id="nextNo"></b></span>
   <span>Made by <select id="adminSel" style="width:auto;padding:3px" onchange="setAdmin(this.value);refresh();sigWarn()"></select>
@@ -176,6 +176,9 @@ td.num,th.num{text-align:right}
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optStamp" onchange="refresh()"> Company stamp</label>
       <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optSign" onchange="refresh()"> Signature of <b id="signName"></b></label>
       <span id="sigWarnTxt" class="warn"></span>
+      <span class="muted">Drag the stamp / signature on the page to move it · size:</span>
+      <button class="btn sec" onclick="sizeAdj('stamp',-2)">stamp −</button><button class="btn sec" onclick="sizeAdj('stamp',2)">stamp +</button>
+      <button class="btn sec" onclick="sizeAdj('sign',-2)">sign −</button><button class="btn sec" onclick="sizeAdj('sign',2)">sign +</button>
     </div>
     <div id="genResult" style="margin:8px 0"></div>
     <iframe id="pv" class="pv"></iframe>
@@ -363,6 +366,15 @@ async function start() {
   loadRecent();
 }
 window.addEventListener('load', start);
+function toggleMode() {
+  const to = B.mode === 'LIVE' ? 'TEST' : 'LIVE';
+  modal(`<h3 style="margin-top:0">Switch to ${to}?</h3><p>${to === 'LIVE'
+    ? '<b>LIVE:</b> every Generate writes a real row in Export Goods, uses the next real number (' + esc(B.nextNo) + ') and the documents have no TEST mark. Make sure nobody is still numbering invoices in Excel.'
+    : '<b>TEST:</b> Generate writes only to "Export Goods (APP TEST)", uses no number and the documents are marked TEST.'}</p>`, async () => {
+    try { await call('setMode', to, PIN); B.mode = to; await reboot(); $('modeBadge').textContent = B.mode === 'LIVE' ? 'LIVE' : 'TEST MODE'; $('modeBadge').className = 'badge ' + B.mode; toast('Now in ' + B.mode + ' mode'); }
+    catch (e) { toast(e.message || e, 6000); }
+  });
+}
 async function reboot() { B = await call('getBoot', PIN); $('nextNo').textContent = B.nextNo; drawSources(); drawPkgs(); refresh(); }
 
 function initForm() {
@@ -627,7 +639,7 @@ function buildData(docNo, isTest) {
     let first = true;
     its.forEach((it, i) => {
       const q = Number(p.qty[i]) || 0; if (!q) return;
-      dnRows.push({ pkg: first ? pad2(k + 1) + ' · ' + p.carrier + ' ' + p.no : '', dims: first ? dims(p) : '', qty: q, desc: it.desc.split('\n')[0],
+      dnRows.push({ pkg: first ? String(k + 1) : '', dims: first ? dims(p) : '', unit: "No's", qty: q, desc: it.desc.split('\n')[0],
         net: first ? f2(pkgNet(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
       plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '',
         item: it.part || it.code, qty: q, net: first ? f2(pkgNet(p)) : '', tare: first ? f2(tare(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
@@ -647,10 +659,21 @@ function buildData(docNo, isTest) {
   if (val.addon) invLines.push({ sr: sr++, title: 'ADDITION (BOE CALCULATION)', unit: '', qty: '', unitPrice: '', amount: f2(val.addon) });
   if (val.overridden) invLines.push({ sr: '', title: 'VALUE FIXED MANUALLY', note: 'Calculated ' + f2(val.calc), unit: '', qty: '', unitPrice: '', amount: '' });
 
+  // one-line invoice exactly like the Excel invoices: description block + total kg × rate
+  const nfsLine = String(kind()['Not for sale']).toUpperCase() === 'YES' ? 'This material is not for sale send for Powder Coting' : '';
+  const invDesc = ['PRODUCTION COST', 'IMPORT GOODS CIF VALUE']
+    .concat(its.map((it, i) => it.code + '\n' + it.desc + (totalsQty[i] ? '\n(' + totalsQty[i] + ' PCS)' : '')))
+    .concat(nfsLine ? [nfsLine] : []).join('\n');
+  const invKgN = allKg || net;
+  const rateN = invKgN ? val.value / invKgN : 0;
+  const cifLines = val.lines.filter(l => isImported(l.s) && l.kg).map(l => 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ': ' + f0(l.kg) + ' kg × ' + beRate(l.s).toFixed(4) + ' = AED ' + f2(l.kg * beRate(l.s)));
   return {
-    invTitle: invType().Name, docNo: records() ? docNo : 'PROFORMA', isTest, img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
-    showStamp: $('optStamp').checked, showSign: $('optSign').checked && !!IMG.sigs[PIN],
-    showSig: $('optStamp').checked || ($('optSign').checked && !!IMG.sigs[PIN]),
+    invTitle: invType().Name, invHeading: /^COMMERCIAL INVOICE$/i.test(invType().Name) ? 'INVOICE' : invType().Name,
+    invDesc, invKg: f0(invKgN), invRate: Math.abs(rateN - Math.round(rateN * 100) / 100) < 1e-9 ? f2(rateN) : rateN.toFixed(4),
+    invFill: r2(Math.max(20, 128 - its.length * 22 - 25)), importNote: cifLines.length ? cifLines.join('\n') + '\n' : '', docNo: records() ? docNo : 'PROFORMA', isTest, img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
+    showStamp: false, showSign: false, showSig: false, // stamp & signature are placed on the page by the app (movable)
+    dnFill1: r2(Math.max(2, 100 - 7 - dnRows.length * 3.7)),
+    dnFill2: r2(Math.max(2, 136 - 7 - dnRows.length * 3.7 - Math.max(2, 100 - 7 - dnRows.length * 3.7) - 7.4)),
     dateLong: pad2(d.getDate()) + '-' + mon + '-' + d.getFullYear(),
     kind: $('fKind').value, party: pa,
     notForSale: String(kind()['Not for sale']).toUpperCase() === 'YES' ? S.NOT_FOR_SALE : '',
@@ -661,7 +684,7 @@ function buildData(docNo, isTest) {
     items: its.map((it, i) => ({ code: it.code, desc: it.desc, part: it.part, kg: it.kg, qty: totalsQty[i] })),
     dnRows, plRows, invLines, pkgNosLabel, pkgNos,
     pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
-    totals: { packages: P.pkgs.length, sets, parts, net: f2(net), tare: f2(tareT), gross: f2(net + tareT), value: f2(val.value), duty: f2(val.duty) },
+    totals: { packages: P.pkgs.length, sets, parts, qty: parts, net: f2(net), tare: f2(tareT), gross: f2(net + tareT), value: f2(val.value), duty: f2(val.duty) },
     raw: { net, gross: r2(net + tareT), sets, parts, value: val.value }
   };
 }
@@ -790,21 +813,103 @@ function _refresh() {
   showDoc(CUR_DOC);
   saveDraft();
 }
+const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note'];
+const POS_DEFAULT = {
+  'Commercial Invoice': { stamp: { x: 117, y: 178, w: 36 }, sign: { x: 152, y: 185, w: 24 } },
+  'Packing List': { stamp: { x: 122, y: 236, w: 38 }, sign: { x: 82, y: 246, w: 32 } },
+  'Delivery Note': { stamp: { x: 150, y: 196, w: 34 }, sign: { x: 110, y: 204, w: 30 } }
+};
+function getPos(name) {
+  const def = POS_DEFAULT[name] || POS_DEFAULT['Commercial Invoice'];
+  let p = {}; try { p = JSON.parse(B.settings['POS_' + name] || '{}'); } catch (e) {}
+  const pick = k => Object.assign({}, def[k], p[k] || {});
+  return { stamp: pick('stamp'), sign: pick('sign') };
+}
+let POS_T = null;
+function putPos(name, pos) {
+  const json = JSON.stringify(pos);
+  B.settings['POS_' + name] = json;
+  clearTimeout(POS_T);
+  POS_T = setTimeout(() => call('savePos', name, json, PIN).then(() => toast('Stamp / signature position saved for ' + name)).catch(e => toast(e.message || e, 6000)), 700);
+}
+function overlays(name) {
+  const pos = getPos(name); let h = '';
+  const im = (k, src) => `<img class="mv" data-k="${k}" src="${src}" style="position:absolute;left:${pos[k].x}mm;top:${pos[k].y}mm;width:${pos[k].w}mm;z-index:5;touch-action:none">`;
+  if ($('optStamp').checked && IMG.stamp) h += im('stamp', IMG.stamp);
+  if ($('optSign').checked && IMG.sigs[PIN]) h += im('sign', IMG.sigs[PIN]);
+  return h;
+}
+function pageHtml(name, d) {
+  return `<div class="pg" data-doc="${esc(name)}" style="position:relative;width:210mm;height:297mm;box-sizing:border-box;padding:10mm;overflow:hidden;background:#fff">`
+    + render(B.templates[name] || '', d) + overlays(name) + '</div>';
+}
 function showDoc(name) {
   CUR_DOC = name;
-  const html = render(B.templates[name] || '', buildData(B.nextNo, B.mode === 'TEST'));
-  $('pv').srcdoc = '<html><body style="margin:10px">' + html + '</body></html>';
+  const html = pageHtml(name, buildData(B.nextNo, B.mode === 'TEST'));
+  $('pv').onload = () => attachDrag($('pv').contentDocument, name);
+  $('pv').srcdoc = '<html><head><style>body{margin:0;padding:12px;background:#e4e8e5}.pg{margin:0 auto;box-shadow:0 1px 8px rgba(0,0,0,.25)}img.mv{cursor:move;outline:1px dashed rgba(27,94,32,.7)}img.mv:hover{outline:2px solid #1b5e20}</style></head><body>' + html + '</body></html>';
 }
+function attachDrag(doc, name) {
+  if (!doc) return;
+  const pg = doc.querySelector('.pg'); if (!pg) return;
+  const mmPx = () => pg.getBoundingClientRect().width / 210;
+  doc.querySelectorAll('img.mv').forEach(im => {
+    im.draggable = false;
+    im.addEventListener('pointerdown', e => {
+      e.preventDefault(); im.setPointerCapture(e.pointerId);
+      const k = im.dataset.k, pos = getPos(name), st = { x: e.clientX, y: e.clientY, ox: pos[k].x, oy: pos[k].y };
+      const mv = ev => {
+        const r = mmPx();
+        pos[k].x = Math.round(Math.max(0, Math.min(210 - pos[k].w, st.ox + (ev.clientX - st.x) / r)) * 10) / 10;
+        pos[k].y = Math.round(Math.max(0, Math.min(290, st.oy + (ev.clientY - st.y) / r)) * 10) / 10;
+        im.style.left = pos[k].x + 'mm'; im.style.top = pos[k].y + 'mm';
+      };
+      const up = () => { im.removeEventListener('pointermove', mv); im.removeEventListener('pointerup', up); putPos(name, pos); };
+      im.addEventListener('pointermove', mv); im.addEventListener('pointerup', up);
+    });
+    im.addEventListener('wheel', e => { e.preventDefault(); sizeAdj(im.dataset.k, e.deltaY < 0 ? 2 : -2); }, { passive: false });
+  });
+}
+function sizeAdj(k, d) {
+  const pos = getPos(CUR_DOC);
+  pos[k].w = Math.max(10, Math.min(100, pos[k].w + d));
+  const im = $('pv').contentDocument && $('pv').contentDocument.querySelector('img.mv[data-k="' + k + '"]');
+  if (im) im.style.width = pos[k].w + 'mm';
+  putPos(CUR_DOC, pos);
+}
+const PAGE_CSS = '<style>@page{size:A4;margin:0}body{margin:0}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}</style>';
 function allDocsHtml(docNo, isTest) {
   const d = buildData(docNo, isTest);
-  return '<html><body style="margin:0">' + ['Commercial Invoice', 'Packing List', 'Delivery Note']
-    .map(n => render(B.templates[n] || '', d)).join('<div style="page-break-after:always"></div>') + '</body></html>';
+  return '<html><head>' + PAGE_CSS + '</head><body>' + DOC_NAMES.map(n => pageHtml(n, d)).join('') + '</body></html>';
 }
 function printAll(docNo) {
   const f = document.createElement('iframe'); f.style.position = 'fixed'; f.style.right = '0'; f.style.bottom = '0'; f.style.width = '0'; f.style.height = '0'; f.style.border = '0';
   document.body.appendChild(f);
-  f.srcdoc = allDocsHtml(docNo || B.nextNo, B.mode === 'TEST').replace('<body', '<head><style>@page{size:A4;margin:10mm}</style></head><body');
+  f.srcdoc = allDocsHtml(docNo || B.nextNo, B.mode === 'TEST');
   f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
+}
+function loadLib(u) { return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error('could not load ' + u)); document.head.appendChild(sc); }); }
+/** The PDF is drawn in the browser so it looks exactly like the screen (stamp positions, fonts, boxes). */
+async function pdfData(docNo, isTest) {
+  if (!window.html2canvas) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  if (!window.jspdf) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-3000px;top:0;width:210mm;background:#fff;font-size:initial;color:#000';
+  const d = buildData(docNo, isTest);
+  box.innerHTML = DOC_NAMES.map(n => pageHtml(n, d)).join('');
+  document.body.appendChild(box);
+  try {
+    await Promise.all([...box.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    const pgs = box.querySelectorAll('.pg');
+    for (let i = 0; i < pgs.length; i++) {
+      const cv = await window.html2canvas(pgs[i], { scale: 2, backgroundColor: '#ffffff' });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
+    }
+    const uri = pdf.output('datauristring');
+    return 'data:application/pdf;base64,' + uri.slice(uri.indexOf('base64,') + 7);
+  } finally { box.remove(); }
 }
 
 // ---------------------------------------------------------------- generate
@@ -848,7 +953,9 @@ async function doGenerate() {
     const res = await call('generate', payload, PIN);
     if (res.value !== d.raw.value) toast('Server value ' + res.value + ' used (preview showed ' + d.raw.value + ')', 6000);
     if (!payload.valueOverride && res.value !== d.raw.value) $('fOverride').value = res.value;
-    const html = allDocsHtml(res.docNo, res.mode === 'TEST').replace(/>PROFORMA</g, '>' + esc(res.docNo) + '<');
+    let html;
+    try { html = await pdfData(res.docNo, res.mode === 'TEST'); }
+    catch (e) { html = allDocsHtml(res.docNo, res.mode === 'TEST'); toast('PDF made by Google instead (' + (e.message || e) + ')', 6000); }
     $('genResult').innerHTML = `<span class="ok">${esc(res.docNo)} saved to ${esc(res.sheet)} row ${res.row}. Making PDF…</span>`;
     const url = await call('savePdf', res.docNo, html, PIN);
     $('genResult').innerHTML = `<span class="ok"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row} · <a href="${esc(url)}" target="_blank">Open PDF</a></span>
