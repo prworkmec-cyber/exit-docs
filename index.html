@@ -173,8 +173,8 @@ td.num,th.num{text-align:right}
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
     </div>
     <div class="row" style="margin-top:8px;gap:16px">
-      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optStamp" onchange="refresh()"> Company stamp</label>
-      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optSign" onchange="refresh()"> Signature of <b id="signName"></b></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optStamp" onchange="setOn('stamp',this.checked)"> Company stamp on <b id="onDocName"></b></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px;color:#1d2b22"><input type="checkbox" id="optSign" onchange="setOn('sign',this.checked)"> Signature of <b id="signName"></b></label>
       <span id="sigWarnTxt" class="warn"></span>
       <span class="muted">Drag the stamp / signature on the page to move it · size:</span>
       <button class="btn sec" onclick="sizeAdj('stamp',-2)">stamp −</button><button class="btn sec" onclick="sizeAdj('stamp',2)">stamp +</button>
@@ -621,6 +621,11 @@ function valuation() {
 }
 
 // ---------------------------------------------------------------- data for documents
+function fmtD(v) {
+  if (!v) return '';
+  const d = new Date(v); if (isNaN(d)) return String(v);
+  return pad2(d.getDate()) + '-' + pad2(d.getMonth() + 1) + '-' + d.getFullYear();
+}
 function buildData(docNo, isTest) {
   const o = order(), pr = o.profile || {}, its = items(), S = B.settings, val = valuation(), pa = party();
   const dims = p => p.carrier === 'Crate' ? S.CRATE_DIM : S.TROLLEY_DIM;
@@ -641,7 +646,7 @@ function buildData(docNo, isTest) {
       const q = Number(p.qty[i]) || 0; if (!q) return;
       dnRows.push({ pkg: first ? String(k + 1) : '', dims: first ? dims(p) : '', unit: "No's", qty: q, desc: it.desc.split('\n')[0],
         net: first ? f2(pkgNet(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
-      plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '',
+      plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '', unit: "No's", desc: it.desc.split('\n')[0],
         item: it.part || it.code, qty: q, net: first ? f2(pkgNet(p)) : '', tare: first ? f2(tare(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
       first = false;
     });
@@ -672,6 +677,9 @@ function buildData(docNo, isTest) {
     invDesc, invKg: f0(invKgN), invRate: Math.abs(rateN - Math.round(rateN * 100) / 100) < 1e-9 ? f2(rateN) : rateN.toFixed(4),
     invFill: r2(Math.max(20, 128 - its.length * 22 - 25)), importNote: cifLines.length ? cifLines.join('\n') + '\n' : '', docNo: records() ? docNo : 'PROFORMA', isTest, img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
     showStamp: false, showSign: false, showSig: false, // stamp & signature are placed on the page by the app (movable)
+    plFill1: r2(Math.max(2, 92 - 6 - plRows.length * 4)),
+    plFill2: r2(Math.max(2, 128 - 6 - plRows.length * 4 - Math.max(2, 92 - 6 - plRows.length * 4) - 11)),
+    poRef: 'PO ' + (o.po || ''), poDate: fmtD(pr['PO date']), ocDate: fmtD(pr['OC date']),
     dnFill1: r2(Math.max(2, 100 - 7 - dnRows.length * 3.7)),
     dnFill2: r2(Math.max(2, 136 - 7 - dnRows.length * 3.7 - Math.max(2, 100 - 7 - dnRows.length * 3.7) - 7.4)),
     dateLong: pad2(d.getDate()) + '-' + mon + '-' + d.getFullYear(),
@@ -690,7 +698,7 @@ function buildData(docNo, isTest) {
 }
 
 // ---------------------------------------------------------------- draft (kept on this device until generated)
-const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride', 'optStamp', 'optSign'];
+const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride'];
 let RESTORING = false, REQ_ID = '';
 function saveDraft() {
   if (RESTORING || !B) return;
@@ -815,9 +823,9 @@ function _refresh() {
 }
 const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note'];
 const POS_DEFAULT = {
-  'Commercial Invoice': { stamp: { x: 117, y: 178, w: 36 }, sign: { x: 152, y: 185, w: 24 } },
-  'Packing List': { stamp: { x: 122, y: 236, w: 38 }, sign: { x: 82, y: 246, w: 32 } },
-  'Delivery Note': { stamp: { x: 150, y: 196, w: 34 }, sign: { x: 110, y: 204, w: 30 } }
+  'Commercial Invoice': { stamp: { x: 117, y: 178, w: 36, on: true }, sign: { x: 152, y: 185, w: 24, on: true } },
+  'Packing List': { stamp: { x: 112, y: 195, w: 36, on: false }, sign: { x: 148, y: 205, w: 24, on: false } },
+  'Delivery Note': { stamp: { x: 150, y: 196, w: 34, on: false }, sign: { x: 110, y: 204, w: 30, on: false } }
 };
 function getPos(name) {
   const def = POS_DEFAULT[name] || POS_DEFAULT['Commercial Invoice'];
@@ -835,16 +843,19 @@ function putPos(name, pos) {
 function overlays(name) {
   const pos = getPos(name); let h = '';
   const im = (k, src) => `<img class="mv" data-k="${k}" src="${src}" style="position:absolute;left:${pos[k].x}mm;top:${pos[k].y}mm;width:${pos[k].w}mm;z-index:5;touch-action:none">`;
-  if ($('optStamp').checked && IMG.stamp) h += im('stamp', IMG.stamp);
-  if ($('optSign').checked && IMG.sigs[PIN]) h += im('sign', IMG.sigs[PIN]);
+  if (pos.stamp.on && IMG.stamp) h += im('stamp', IMG.stamp);
+  if (pos.sign.on && IMG.sigs[PIN]) h += im('sign', IMG.sigs[PIN]);
   return h;
 }
 function pageHtml(name, d) {
   return `<div class="pg" data-doc="${esc(name)}" style="position:relative;width:210mm;height:297mm;box-sizing:border-box;padding:10mm;overflow:hidden;background:#fff">`
     + render(B.templates[name] || '', d) + overlays(name) + '</div>';
 }
+function setOn(k, on) { const pos = getPos(CUR_DOC); pos[k].on = !!on; putPos(CUR_DOC, pos); showDoc(CUR_DOC); }
 function showDoc(name) {
   CUR_DOC = name;
+  const ps = getPos(name); $('optStamp').checked = !!ps.stamp.on; $('optSign').checked = !!ps.sign.on;
+  if ($('onDocName')) $('onDocName').textContent = name;
   const html = pageHtml(name, buildData(B.nextNo, B.mode === 'TEST'));
   $('pv').onload = () => attachDrag($('pv').contentDocument, name);
   $('pv').srcdoc = '<html><head><style>body{margin:0;padding:12px;background:#e4e8e5}.pg{margin:0 auto;box-shadow:0 1px 8px rgba(0,0,0,.25)}img.mv{cursor:move;outline:1px dashed rgba(27,94,32,.7)}img.mv:hover{outline:2px solid #1b5e20}</style></head><body>' + html + '</body></html>';
