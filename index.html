@@ -719,7 +719,7 @@ function buildData(docNo, isTest) {
   const rateN = invKgN ? val.value / invKgN : 0;
   const cifLines = val.lines.filter(l => isImported(l.s) && l.kg).map(l => 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ': ' + f0(l.kg) + ' kg × ' + beRate(l.s).toFixed(4) + ' = AED ' + f2(l.kg * beRate(l.s)));
   return {
-    invTitle: invType().Name, invHeading: /^COMMERCIAL INVOICE$/i.test(invType().Name) ? 'INVOICE' : invType().Name,
+    invTitle: invType().Name, invHeading: invType().Name,
     invDesc, invKg: f0(invKgN), invRate: Math.abs(rateN - Math.round(rateN * 100) / 100) < 1e-9 ? f2(rateN) : rateN.toFixed(4),
     invFill: r2(Math.max(20, 128 - its.length * 22 - 25)), importNote: cifLines.length ? cifLines.join('\n') + '\n' : '', docNo: records() ? docNo : 'PROFORMA', isTest, img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
     showStamp: false, showSign: false, showSig: false, // stamp & signature are placed on the page by the app (movable)
