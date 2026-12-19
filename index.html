@@ -98,6 +98,7 @@ td.num,th.num{text-align:right}
 
 <!-- ================= NEW EXIT ================= -->
 <section id="pgNew">
+  <div id="editBar" class="draft" style="display:none;background:#e3f2fd;border-color:#90caf9"></div>
   <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
   <div class="card" id="recentCard">
     <div class="row"><h3 style="margin:0">Start quickly – copy a previous exit</h3><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
@@ -506,7 +507,7 @@ function checkPkgs() {
   const w = [], seen = {};
   P.pkgs.forEach(p => {
     const key = p.carrier.charAt(0) + p.no;
-    if (B.usedPkgs[key]) w.push(`${p.carrier} ${p.no} is already on ${B.usedPkgs[key]}`);
+    if (B.usedPkgs[key] && B.usedPkgs[key] !== EDIT_DOC) w.push(`${p.carrier} ${p.no} is already on ${B.usedPkgs[key]}`);
     if (seen[key]) w.push(`${p.carrier} ${p.no} appears twice`);
     seen[key] = 1;
   });
@@ -546,7 +547,8 @@ function removeBe(be) { P.srcs = P.srcs.filter(s => s.be !== be); drawSources();
 function addLocal(auto) { P.srcs.push({ be: '', item: '', kg: remainingKg(), local: true, auto: !!auto }); drawSources(); refresh(); }
 function remainingKg() { return Math.max(0, r2(netKg() - P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0))); }
 function beRate(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); return l ? l.rate : b.rate; }
-function lineBal(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); return l ? Math.min(l.balance, b.balance) : b.balance; }
+function editBack(be, item) { return EDIT_SRCS.filter(x => x.be === be && (item == null || String(x.item || '') === String(item || ''))).reduce((t, x) => t + (Number(x.kg) || 0), 0); }
+function lineBal(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); const bb = b.balance + editBack(s.be); return l ? Math.min(l.balance + editBack(s.be, s.item), bb) : bb; }
 function isImported(s) { return !!s.be && !s.local; }
 function srcRate(s) { return Number(B.settings.PROD_RATE) + (isImported(s) ? beRate(s) : 0); }
 function dutyRate() { const d = B.settings.DUTY_RATE; return d === undefined || d === '' ? 0.05 : Number(d); }
@@ -738,10 +740,10 @@ async function loadRecent() {
   $('recent').innerHTML = '<p class="muted">Loading…</p>';
   try { RECENT = await call('getRecent'); } catch (e) { $('recent').innerHTML = '<p class="warn">' + esc(e.message || e) + '</p>'; return; }
   const rows = [];
-  RECENT.app.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b>${r.mode === 'TEST' ? ' <span class="badge TEST">test</span>' : ''}</td><td>${esc(r.date)}</td><td>${esc(r.party)}</td><td>${esc(r.payload.po || '')}</td><td class="num">${esc(String(r.pkgs))} pkg</td><td class="num">${f0(Number(r.kg) || 0)} kg</td><td class="num">AED ${f2(Number(r.value) || 0)}</td><td><button class="btn" onclick="copyApp(${k})">Copy</button></td></tr>`));
+  RECENT.app.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b>${r.mode === 'TEST' ? ' <span class="badge TEST">test</span>' : ''}</td><td>${esc(r.date)}</td><td>${esc(r.party)}</td><td>${esc(r.payload.po || '')}</td><td class="num">${esc(String(r.pkgs))} pkg</td><td class="num">${f0(Number(r.kg) || 0)} kg</td><td class="num">AED ${f2(Number(r.value) || 0)}</td><td style="white-space:nowrap"><button class="btn" onclick="copyApp(${k})">Copy</button>${r.mode === B.mode ? ` <button class="btn sec" onclick="copyApp(${k},true)">Edit</button>` : ''}${r.pdf ? ` <a class="btn sec" style="text-decoration:none" href="${esc(r.pdf)}" target="_blank">📄 PDF</a>` : ''}</td></tr>`));
   RECENT.sheet.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b> <span class="muted">(Excel)</span></td><td>${esc(r.date)}</td><td>${esc(r.party || r.goods)}</td><td>${esc(r.po)}</td><td class="num">${esc(r.cages)}</td><td class="num">${esc(r.kg)} kg</td><td class="num">AED ${esc(r.value)}</td><td><button class="btn sec" onclick="copySheet(${k})">Copy</button></td></tr>`));
   $('recent').innerHTML = rows.length ? `<table class="t"><thead><tr><th>Invoice</th><th>Date</th><th>To</th><th>Order</th><th class="num">Packages</th><th class="num">Net</th><th class="num">Value</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>
-    <p class="muted">Green Copy = made in this app: everything is copied (B/E lines too). Grey Copy = made in Excel before the app: party, order and number of crates are copied; pick the B/E again.</p>` : '<p class="muted">No previous exits found.</p>';
+    <p class="muted">Green Copy = made in this app: everything is copied (B/E lines too). <b>Edit</b> = change that same invoice, it keeps its number. Grey Copy = made in Excel before the app: party, order and number of crates are copied; pick the B/E again.</p>` : '<p class="muted">No previous exits found.</p>';
 }
 function setOrderPo(po) { const oi = B.orders.findIndex(o => o.po === String(po)); if (oi > -1) { $('fOrder').value = oi; onOrder(); return true; } return false; }
 function nextNos(type, n) {
@@ -751,9 +753,19 @@ function nextNos(type, n) {
   const out = []; for (let i = 1; i <= n; i++) out.push(String(mx + i)); return out;
 }
 function startCopy() { REQ_ID = ''; P.pkgs = []; P.srcs = []; $('fOverride').value = ''; $('fDate').value = B.today; }
-function copyApp(k) {
+let EDIT_DOC = '', EDIT_SRCS = [];
+function curNo() { return EDIT_DOC || B.nextNo; }
+function endEdit() { EDIT_DOC = ''; EDIT_SRCS = []; $('editBar').style.display = 'none'; $('nextNo').textContent = records() ? B.nextNo : 'PF (not recorded)'; }
+function cancelEdit() { endEdit(); P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh(); toast('Edit cancelled – nothing changed'); }
+function copyApp(k, edit) {
   const r = RECENT.app[k], p = r.payload;
   startCopy();
+  endEdit();
+  if (edit) {
+    EDIT_DOC = r.no; EDIT_SRCS = (p.sources || []).slice();
+    $('editBar').innerHTML = 'Editing <b>' + esc(r.no) + '</b> – Generate will update this same invoice (same number, same Export Goods row). <button class="link" onclick="cancelEdit()">Cancel edit</button>';
+    $('editBar').style.display = 'block'; $('nextNo').textContent = r.no + ' (editing)';
+  }
   if (!setOrderPo(p.po)) { toast('Order ' + p.po + ' is not open any more – pick the order'); }
   fillInvTypes(p.invType); fillKinds(p.kind); onKind();
   if (p.party && p.party.Name) {
@@ -762,12 +774,13 @@ function copyApp(k) {
     onParty();
   }
   ['terms:fTerms', 'freight:fFreight', 'packing:fPacking', 'exportNote:fNote', 'dnNote:fDnNote'].forEach(x => { const [a, b] = x.split(':'); if (p[a] != null) $(b).value = p[a]; });
+  if (edit) { if (p.date) $('fDate').value = p.date; $('fOverride').value = p.valueOverride != null ? p.valueOverride : ''; }
   (p.packages || []).forEach(pk => {
-    const no = nextNos(pk.carrier, 1)[0];
+    const no = edit ? String(pk.no) : nextNos(pk.carrier, 1)[0];
     P.pkgs.push({ carrier: pk.carrier, no: no, qty: (pk.qty || []).slice(), netManual: '' });
   });
   const net = netKg(), was = (p.sources || []).reduce((s, x) => s + (Number(x.kg) || 0), 0) || 1;
-  (p.sources || []).forEach(x => P.srcs.push({ be: x.be || '', item: x.item || '', kg: r2((Number(x.kg) || 0) * net / was), local: !!x.local }));
+  (p.sources || []).forEach(x => P.srcs.push({ be: x.be || '', item: x.item || '', kg: edit ? Number(x.kg) || 0 : r2((Number(x.kg) || 0) * net / was), local: !!x.local }));
   // show every item of each copied B/E (unused ones with 0 kg) so another item can be picked
   const full = [];
   P.srcs.forEach(x => {
@@ -780,7 +793,7 @@ function copyApp(k) {
   P.srcs = full;
   if (!P.srcs.length) addLocal(true);
   drawPkgs(); drawSources(); suggestStart(); refresh();
-  toast('Copied ' + r.no + ' – new crate numbers ' + P.pkgs.map(x => x.no).join(', ') + '. Check kg / value and press Generate.', 6000);
+  toast(edit ? 'Editing ' + r.no + ' – change what you need and press Generate to update it.' : 'Copied ' + r.no + ' – new crate numbers ' + P.pkgs.map(x => x.no).join(', ') + '. Check kg / value and press Generate.', 6000);
   $('pkgBody').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function copySheet(k) {
@@ -857,7 +870,7 @@ function showDoc(name) {
   CUR_DOC = name;
   const ps = getPos(name); $('optStamp').checked = !!ps.stamp.on; $('optSign').checked = !!ps.sign.on;
   if ($('onDocName')) $('onDocName').textContent = name;
-  const html = pageHtml(name, buildData(B.nextNo, B.mode === 'TEST'));
+  const html = pageHtml(name, buildData(curNo(), B.mode === 'TEST'));
   $('pv').onload = () => attachDrag($('pv').contentDocument, name);
   $('pv').srcdoc = '<html><head><style>body{margin:0;padding:12px;background:#e4e8e5}.pg{margin:0 auto;box-shadow:0 1px 8px rgba(0,0,0,.25)}img.mv{cursor:move;outline:1px dashed rgba(27,94,32,.7)}img.mv:hover{outline:2px solid #1b5e20}</style></head><body>' + html + '</body></html>';
 }
@@ -897,7 +910,7 @@ function allDocsHtml(docNo, isTest) {
 function printAll(docNo) {
   const f = document.createElement('iframe'); f.style.position = 'fixed'; f.style.right = '0'; f.style.bottom = '0'; f.style.width = '0'; f.style.height = '0'; f.style.border = '0';
   document.body.appendChild(f);
-  f.srcdoc = allDocsHtml(docNo || B.nextNo, B.mode === 'TEST');
+  f.srcdoc = allDocsHtml(docNo || curNo(), B.mode === 'TEST');
   f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
 }
 function loadLib(u) { return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error('could not load ' + u)); document.head.appendChild(sc); }); }
@@ -939,10 +952,10 @@ function problems() {
 function askGenerate() {
   if (!REQ_ID) { REQ_ID = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, ''); saveDraft(); }
   const e = problems();
-  const d = buildData(B.nextNo, B.mode === 'TEST');
+  const d = buildData(curNo(), B.mode === 'TEST');
   const hard = e.filter(x => x.indexOf('warning') === -1);
   if (hard.length) { modal('<b>Fix first:</b><br>' + hard.map(esc).join('<br>'), () => {}); return; }
-  modal(`<h3 style="margin-top:0">${records() ? 'Generate ' + esc(B.nextNo) : 'Make ' + esc(invType().Name)}?</h3>
+  modal(`<h3 style="margin-top:0">${EDIT_DOC ? 'Update ' + esc(EDIT_DOC) + ' (same number)' : records() ? 'Generate ' + esc(B.nextNo) : 'Make ' + esc(invType().Name)}?</h3>
     <p>${esc(kind().Label)}: <b>${esc(party().Name)}</b><br>
     Order ${esc(d.poLabel)} · ${d.totals.packages} packages (${esc(d.pkgNos)})<br>
     ${d.totals.sets} complete cages · net ${d.totals.net} kg · gross ${d.totals.gross} kg<br>
@@ -952,13 +965,13 @@ function askGenerate() {
 }
 async function doGenerate() {
   $('genBtn').disabled = true; $('genResult').textContent = 'Saving…';
-  const d = buildData(B.nextNo, B.mode === 'TEST');
+  const d = buildData(curNo(), B.mode === 'TEST');
   const payload = {
     date: $('fDate').value, kind: $('fKind').value, party: party(), po: order().po,
     exportNote: $('fNote').value, dnNote: $('fDnNote').value,
     terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
     packages: P.pkgs.map(p => ({ carrier: p.carrier, no: p.no, qty: p.qty, net: pkgNet(p), tare: tare(p) })),
-    sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, invType: invType().Name, value: d.raw.value,
+    sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, editDoc: EDIT_DOC, invType: invType().Name, value: d.raw.value,
     sets: d.raw.sets, parts: d.raw.parts, netKg: d.raw.net, grossKg: d.raw.gross
   };
   try {
@@ -972,7 +985,7 @@ async function doGenerate() {
     const url = await call('savePdf', res.docNo, html, PIN);
     $('genResult').innerHTML = `<span class="ok"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row} · <a href="${esc(url)}" target="_blank">Open PDF</a></span>
       <button class="btn sec" onclick="printAll('${esc(res.docNo)}')">Print</button>`;
-    REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none';
+    REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none'; endEdit(); loadRecent();
     await reboot();
     P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh();
   } catch (e) {
@@ -1005,7 +1018,7 @@ async function loadLog() {
   const rows = await call('getLog', PIN);
   $('logBody').innerHTML = rows.map(r => `<tr><td><b>${esc(r['Doc No'])}</b></td><td>${esc(r['Date'])}</td><td>${esc(r['Exit type'])}</td><td>${esc(r['Party'])}</td><td>${esc(r['Order PO'])}</td>
     <td class="num">${f0(r['Net kg'])}</td><td class="num">${f2(r['Value AED'])}</td><td>${esc(r['Crate/Trolley Nos'])}</td><td>${esc(r['Made by'])}</td><td>${esc(r['Mode'])}</td>
-    <td>${r['PDF'] ? `<a href="${esc(r['PDF'])}" target="_blank">PDF</a>` : ''}</td>
+    <td>${r['PDF'] ? `<a class="btn" style="text-decoration:none;white-space:nowrap" href="${esc(r['PDF'])}" target="_blank">📄 Open PDF</a>` : '<span class="muted">no PDF</span>'}</td>
     <td>${/!\d+$/.test(String(r['Export row'])) ? `<button class="link" onclick="exportBE('${esc(r['Doc No'])}')">add export B/E</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="12">Nothing yet</td></tr>';
 }
 // ---------------------------------------------------------------- quick add: party / exit type
@@ -1184,7 +1197,7 @@ function markDirty() { TPL_DIRTY = true; $('tplDirty').textContent = 'Not saved 
 function tplPreview(dirty) {
   if (dirty) markDirty();
   let html;
-  try { html = render(currentTpl(), buildData(B.nextNo, B.mode === 'TEST')); } catch (e) { html = '<p style="color:red">' + esc(e.message) + '</p>'; }
+  try { html = render(currentTpl(), buildData(curNo(), B.mode === 'TEST')); } catch (e) { html = '<p style="color:red">' + esc(e.message) + '</p>'; }
   $('tplPv').srcdoc = '<html><body style="margin:10px">' + html + '</body></html>';
 }
 function ed(cmd, val) {
