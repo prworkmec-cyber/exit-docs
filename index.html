@@ -124,6 +124,11 @@ td.num,th.num{text-align:right}
       <div><label>Line on delivery note</label><input id="fDnNote" oninput="refresh()"></div>
     </div>
     </details>
+    <div class="grid" style="margin-top:8px">
+      <div><label>Loading permission – destination</label><input id="fLpDest" placeholder="e.g. UMM AL QUWAIN" oninput="refresh()"></div>
+      <div><label>Loading permission – document type</label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
+      <div><label>Loading permission – goods</label><input id="fLpGoods" value="AIR FILTER CAGE" oninput="refresh()"></div>
+    </div>
     <div id="orderInfo" class="muted" style="margin-top:6px"></div>
   </div>
 
@@ -169,6 +174,7 @@ td.num,th.num{text-align:right}
       <button class="btn sec" onclick="showDoc('Commercial Invoice')">Invoice</button>
       <button class="btn sec" onclick="showDoc('Packing List')">Packing list</button>
       <button class="btn sec" onclick="showDoc('Delivery Note')">Delivery note</button>
+      <button class="btn sec" onclick="showDoc('Loading Permission')">Loading permission</button>
       <span class="sp" style="flex:1"></span>
       <button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
@@ -443,6 +449,10 @@ function onKind() {
 }
 function onParty() {
   const p = party();
+  const last = (RECENT && RECENT.app || []).find(r => r.party === p.Name && r.payload && r.payload.lpDest);
+  $('fLpDest').value = last ? last.payload.lpDest : '';
+  if (last && last.payload.lpType) $('fLpType').value = last.payload.lpType;
+  if (last && last.payload.lpGoods) $('fLpGoods').value = last.payload.lpGoods;
   $('fNote').value = p['Export Goods note'] || p.Name || '';
   if ($('fKind').value === 'CUSTOMER' && p.Name) $('fNote').value += ' - __ LOT';
   refresh();
@@ -686,6 +696,10 @@ function buildData(docNo, isTest) {
     dnFill1: r2(Math.max(2, 100 - 7 - dnRows.length * 3.7)),
     dnFill2: r2(Math.max(2, 136 - 7 - dnRows.length * 3.7 - Math.max(2, 100 - 7 - dnRows.length * 3.7) - 7.4)),
     dateLong: pad2(d.getDate()) + '-' + mon + '-' + d.getFullYear(),
+    lpRef: pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(), lpCode: S.IMPORT_CODE || 'W0469', lpPoint: S.LOADING_POINT || 'Warehouse Number 1J-08/3',
+    lpType: ($('fLpType').value || '').trim().toUpperCase(), lpDest: ($('fLpDest').value || '').trim().toUpperCase(),
+    lpGoods: P.pkgs.length + ' PKGS ' + ($('fLpGoods').value || 'AIR FILTER CAGE').trim().toUpperCase(),
+    lpNet: String(Math.round(net * 100) / 100), lpTitle: S.SIGNER_TITLE || 'Logistic Manager',
     kind: $('fKind').value, party: pa,
     notForSale: String(kind()['Not for sale']).toUpperCase() === 'YES' ? S.NOT_FOR_SALE : '',
     terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
@@ -701,7 +715,7 @@ function buildData(docNo, isTest) {
 }
 
 // ---------------------------------------------------------------- draft (kept on this device until generated)
-const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride'];
+const DRAFT_FIELDS = ['fInvType', 'fKind', 'fParty', 'fDate', 'fTerms', 'fFreight', 'fPacking', 'fNote', 'fDnNote', 'fOverride', 'fLpDest', 'fLpType', 'fLpGoods'];
 let RESTORING = false, REQ_ID = '';
 function saveDraft() {
   if (RESTORING || !B) return;
@@ -775,7 +789,7 @@ function copyApp(k, edit) {
     if ($('fParty').value !== p.party.Name) { const pt = B.parties.find(x => x.Name === p.party.Name); if (pt) { fillKinds(pt.Type); onKind(); fillParties(pt.Name); } }
     onParty();
   }
-  ['terms:fTerms', 'freight:fFreight', 'packing:fPacking', 'exportNote:fNote', 'dnNote:fDnNote'].forEach(x => { const [a, b] = x.split(':'); if (p[a] != null) $(b).value = p[a]; });
+  ['terms:fTerms', 'freight:fFreight', 'packing:fPacking', 'exportNote:fNote', 'dnNote:fDnNote', 'lpDest:fLpDest', 'lpType:fLpType', 'lpGoods:fLpGoods'].forEach(x => { const [a, b] = x.split(':'); if (p[a] != null) $(b).value = p[a]; });
   if (edit) { if (p.date) $('fDate').value = p.date; $('fOverride').value = p.valueOverride != null ? p.valueOverride : ''; }
   (p.packages || []).forEach(pk => {
     const no = edit ? String(pk.no) : nextNos(pk.carrier, 1)[0];
@@ -837,13 +851,13 @@ function _refresh() {
   showDoc(CUR_DOC);
   saveDraft();
 }
-const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note'];
-const DOC_SHORT = { 'Commercial Invoice': 'Invoice', 'Packing List': 'Packing List', 'Delivery Note': 'Delivery Note' };
+const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note', 'Loading Permission'];
+const DOC_SHORT = { 'Commercial Invoice': 'Invoice', 'Packing List': 'Packing List', 'Delivery Note': 'Delivery Note', 'Loading Permission': 'Loading Permission' };
 /** Log PDF cell → [{name,url}]. New exits have one line per document ("Invoice|url"); old ones one combined URL. */
 function pdfLinks(cell) {
   const t = String(cell || '').trim(); if (!t) return [];
   if (t.indexOf('|') < 0) return [{ name: 'All 3', url: t }];
-  return t.split('\n').filter(l => l.indexOf('|') > 0).map(l => { const i = l.indexOf('|'); return { name: l.slice(0, i), url: l.slice(i + 1) }; }).sort((x, y) => ['Invoice', 'Packing List', 'Delivery Note'].indexOf(x.name) - ['Invoice', 'Packing List', 'Delivery Note'].indexOf(y.name));
+  return t.split('\n').filter(l => l.indexOf('|') > 0).map(l => { const i = l.indexOf('|'); return { name: l.slice(0, i), url: l.slice(i + 1) }; }).sort((x, y) => Object.values(DOC_SHORT).indexOf(x.name) - Object.values(DOC_SHORT).indexOf(y.name));
 }
 function pdfBtns(cell, cls) {
   return pdfLinks(cell).map(p => `<a class="btn ${cls || 'sec'}" style="text-decoration:none;white-space:nowrap" href="${esc(p.url)}" target="_blank">📄 ${esc(p.name)}</a>`).join(' ');
@@ -851,7 +865,8 @@ function pdfBtns(cell, cls) {
 const POS_DEFAULT = {
   'Commercial Invoice': { stamp: { x: 117, y: 178, w: 36, on: true }, sign: { x: 152, y: 185, w: 24, on: true } },
   'Packing List': { stamp: { x: 112, y: 195, w: 36, on: false }, sign: { x: 148, y: 205, w: 24, on: false } },
-  'Delivery Note': { stamp: { x: 150, y: 196, w: 34, on: false }, sign: { x: 110, y: 204, w: 30, on: false } }
+  'Delivery Note': { stamp: { x: 150, y: 196, w: 34, on: false }, sign: { x: 110, y: 204, w: 30, on: false } },
+  'Loading Permission': { stamp: { x: 24, y: 207, w: 32, on: true }, sign: { x: 52, y: 211, w: 26, on: true } }
 };
 function getPos(name) {
   const def = POS_DEFAULT[name] || POS_DEFAULT['Commercial Invoice'];
@@ -941,9 +956,9 @@ async function pdfData(docNo, isTest, names) {
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     const pgs = box.querySelectorAll('.pg');
     for (let i = 0; i < pgs.length; i++) {
-      const cv = await window.html2canvas(pgs[i], { scale: 2, backgroundColor: '#ffffff' });
+      const cv = await window.html2canvas(pgs[i], { scale: 3.5, backgroundColor: '#ffffff' }); // ~330 dpi: sharp when printed
       if (i) pdf.addPage();
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297);
+      pdf.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
     }
     const uri = pdf.output('datauristring');
     return 'data:application/pdf;base64,' + uri.slice(uri.indexOf('base64,') + 7);
@@ -956,6 +971,8 @@ function problems() {
   if (!o.profile) e.push('Order has no profile');
   if (!P.pkgs.length) e.push('No packages');
   if (!party().Name) e.push('No party chosen');
+  if (!$('fLpDest').value.trim()) e.push('Loading permission: type the destination (section 1)');
+  if (!$('fLpType').value.trim()) e.push('Loading permission: type the document type (section 1)');
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
   if (Math.abs(n - cov) > 0.01) e.push('B/E kg does not match net kg');
   P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > lineBal(s) + 0.001) e.push(s.be + (s.item ? ' item ' + s.item : '') + ' over balance'); });
@@ -990,7 +1007,7 @@ async function doGenerate() {
   const d = buildData(curNo(), B.mode === 'TEST');
   const payload = {
     date: $('fDate').value, kind: $('fKind').value, party: party(), po: order().po,
-    exportNote: $('fNote').value, dnNote: $('fDnNote').value,
+    exportNote: $('fNote').value, dnNote: $('fDnNote').value, lpDest: $('fLpDest').value.trim(), lpType: $('fLpType').value.trim(), lpGoods: $('fLpGoods').value.trim(),
     terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
     packages: P.pkgs.map(p => ({ carrier: p.carrier, no: p.no, qty: p.qty, net: pkgNet(p), tare: tare(p) })),
     sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, editDoc: EDIT_DOC, invType: invType().Name, value: d.raw.value,
