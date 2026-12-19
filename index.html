@@ -606,6 +606,7 @@ function drawSources() {
   if (!html) html = '<p class="muted">No material lines yet – add packages first, then find the import B/E above.</p>';
   $('beCards').innerHTML = html;
 }
+function roundUp5(v) { const step = Number(B.settings.ROUND_TO) || 5; return Math.ceil(Math.round(v * 100) / 100 / step - 1e-9) * step; }
 function valuation() {
   let total = 0, imported = false, dutyT = 0;
   const lines = P.srcs.map(s => {
@@ -615,7 +616,7 @@ function valuation() {
     total += v; dutyT += duty; return { s, kg, rate, v, info, duty };
   });
   const addon = imported ? Number(B.settings.MATERIAL_ADDON) || 0 : 0;
-  total = Math.round(total + addon);
+  total = roundUp5(total + addon); // always up to the next 5 AED (1342 -> 1345)
   const ov = $('fOverride').value;
   return { lines, addon, duty: r2(dutyT), calc: total, value: ov !== '' ? Number(ov) : total, overridden: ov !== '' };
 }
