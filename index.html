@@ -75,6 +75,14 @@ td.num,th.num{text-align:right}
   table.t{min-width:620px}
 }
 @media (max-width:420px){ .grid{grid-template-columns:1fr} }
+.sub{margin:12px 0 4px;font-size:12px;font-weight:bold;letter-spacing:.04em;text-transform:uppercase;color:#1b5e20;border-top:1px solid #e3e8e4;padding-top:10px}
+.req{font-size:10px;font-weight:bold;color:#b26a00;background:#fff3cd;border-radius:6px;padding:0 5px;margin-left:4px}
+.need{border:2px solid #f9a825!important;background:#fffde7!important}
+.todo{position:sticky;bottom:0;z-index:20;background:#fff;border-top:3px solid #f9a825;padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -2px 10px rgba(0,0,0,.12)}
+.todo.ok{border-top-color:#2e7d32}
+.todo .it{background:#fff8e1;border:1px solid #f9d77e;border-radius:14px;padding:3px 10px;font-size:13px;cursor:pointer}
+.todo .it:hover{background:#ffecb3}
+.hidden-row{display:none}
 </style>
 </head>
 <body>
@@ -102,7 +110,6 @@ td.num,th.num{text-align:right}
   <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
   <div class="card" id="recentCard">
     <div class="row"><h3 style="margin:0">Start quickly – copy a previous exit</h3><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
-    <p class="muted" style="margin:4px 0">Press <b>Copy</b> on an exit like the one you are making now. Everything is filled in – then just change the crates, kg or value and press Generate.</p>
     <div id="recent" class="scroll"><p class="muted">Loading…</p></div>
   </div>
 
@@ -115,24 +122,25 @@ td.num,th.num{text-align:right}
       <div><label>Party <button class="link" onclick="newParty()">+ new</button></label><select id="fParty" onchange="onParty()"></select></div>
       <div><label>Date</label><input id="fDate" type="date" onchange="refresh()"></div>
     </div>
-    <details class="more"><summary>More details (terms, freight, packing, notes)</summary>
+    <div id="orderInfo" class="muted" style="margin-top:6px"></div>
+    <div class="sub">Loading permission</div>
+    <div class="grid">
+      <div><label>Destination <span class="req">must fill</span></label><input id="fLpDest" placeholder="e.g. UMM AL QUWAIN" oninput="refresh()"></div>
+      <div><label>Document type</label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
+      <div><label>Goods <span class="muted" id="lpGoodsSrc">(from order)</span></label><input id="fLpGoods" value="AIR FILTER CAGE" oninput="LP_GOODS_MANUAL=true;$('lpGoodsSrc').textContent='(typed)';refresh()"></div>
+    </div>
+    <details class="more"><summary id="moreSum">More details</summary>
     <div class="grid" style="margin-top:6px">
-      <div><label>Delivery terms</label><input id="fTerms" oninput="refresh()"></div>
+      <div><label>Delivery terms</label><select id="fTerms" onchange="refresh()"></select></div>
       <div><label>Freight</label><input id="fFreight" oninput="refresh()"></div>
       <div><label>Packing</label><input id="fPacking" oninput="refresh()"></div>
-      <div><label>Export Goods note (column O)</label><input id="fNote"></div>
       <div><label>Line on delivery note</label><input id="fDnNote" oninput="refresh()"></div>
+      <input id="fNote" type="hidden">
     </div>
     </details>
-    <div class="grid" style="margin-top:8px">
-      <div><label>Loading permission – destination</label><input id="fLpDest" placeholder="e.g. UMM AL QUWAIN" oninput="refresh()"></div>
-      <div><label>Loading permission – document type</label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
-      <div><label>Loading permission – goods</label><input id="fLpGoods" value="AIR FILTER CAGE" oninput="refresh()"></div>
-    </div>
-    <div id="orderInfo" class="muted" style="margin-top:6px"></div>
   </div>
 
-  <div class="card">
+  <div class="card" id="pkgCard">
     <h3>2 · Packages</h3>
     <div class="row" style="align-items:flex-end">
       <div style="width:150px"><label>How many to add</label><input id="qN" type="number" value="1" min="1" oninput="qHint()"></div>
@@ -190,6 +198,7 @@ td.num,th.num{text-align:right}
     <div id="genResult" style="margin:8px 0"></div>
     <iframe id="pv" class="pv"></iframe>
   </div>
+  <div id="todo" class="todo" style="display:none"></div>
 </section>
 
 <!-- ================= LOG ================= -->
@@ -389,7 +398,7 @@ function initForm() {
   $('modeBadge').className = 'badge ' + B.mode;
   $('nextNo').textContent = B.nextNo;
   $('fDate').value = B.today;
-  $('fTerms').value = B.settings.DELIVERY_TERMS || 'DAP';
+  fillTerms(); setVal('fTerms', B.settings.DELIVERY_TERMS || 'DAP');
   $('fFreight').value = B.settings.FREIGHT || 'ROAD TRANSPORT';
   $('fPacking').value = B.settings.PACKING || 'INCLUDED';
   $('optStamp').checked = String(B.settings.PRINT_STAMP).toUpperCase() !== 'NO';
@@ -404,6 +413,30 @@ function initForm() {
   onOrder(); onKind();
 }
 
+const INCOTERMS = [['EXW', 'Ex Works'], ['FCA', 'Free Carrier'], ['FAS', 'Free Alongside Ship'], ['FOB', 'Free On Board'], ['CFR', 'Cost and Freight'], ['CIF', 'Cost, Insurance and Freight'],
+  ['CPT', 'Carriage Paid To'], ['CIP', 'Carriage and Insurance Paid To'], ['DAP', 'Delivered At Place'], ['DPU', 'Delivered at Place Unloaded'], ['DDP', 'Delivered Duty Paid']];
+function fillTerms() { $('fTerms').innerHTML = INCOTERMS.map(t => `<option value="${t[0]}">${t[0]} – ${t[1]}</option>`).join(''); }
+/** set a field; a dropdown gets the value added if it is not in its list (old invoices) */
+function setVal(id, v) {
+  const el = $(id); if (!el || v == null) return;
+  if (el.tagName === 'SELECT' && v !== '' && ![...el.options].some(o => o.value === String(v))) el.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(v)}</option>`);
+  if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+}
+/** delivery terms for the order: APP_Orders "Delivery terms" → last exit of this order → default */
+function orderTerms(o) {
+  if (o && o.profile && o.profile['Delivery terms']) return String(o.profile['Delivery terms']).trim().toUpperCase();
+  const last = o && RECENT && (RECENT.app || []).find(r => r.payload && String(r.payload.po) === String(o.po) && r.payload.terms);
+  return last ? last.payload.terms : (B.settings.DELIVERY_TERMS || 'DAP');
+}
+/** loading-permission goods from the order's material type (Order Status column O): cages, rings or both */
+let LP_GOODS_MANUAL = false;
+function autoGoods() {
+  const o = order() || {}, m = (o.mat || []).join(' ').toUpperCase();
+  let cage = /CAGE/.test(m), ring = /RING/.test(m);
+  if (!cage && !ring) cage = true;
+  return cage && ring ? 'AIR FILTER CAGES & RINGS' : ring ? 'RINGS' : 'AIR FILTER CAGE';
+}
+function setAutoGoods() { LP_GOODS_MANUAL = false; $('fLpGoods').value = autoGoods(); $('lpGoodsSrc').textContent = '(from order)'; }
 function order() { return B.orders[$('fOrder').value]; }
 function items() { const o = order(); return o && o.profile ? o.profile.items : []; }
 function party() { return B.parties.find(p => p.Name === $('fParty').value) || {}; }
@@ -414,6 +447,7 @@ function onOrder() {
     ? `${esc(o.orderDesc)} · Qty ${esc(o.qty)} · Items: ${o.profile.items.map(i => esc(i.code) + ' (' + i.kg + ' kg)').join(', ')}`
     : `<span class="warn">This order has no profile yet. Add its items in the APP_Orders tab, then reload.</span>`;
   $('orderInfo').innerHTML += ` · <button class="link" onclick="reloadOrders()">reload orders</button>`;
+  setVal('fTerms', orderTerms(o)); setAutoGoods();
   P.pkgs = []; P.srcs = [];
   suggestStart(); drawPkgs(); drawSources(); refresh();
 }
@@ -452,7 +486,6 @@ function onParty() {
   const last = (RECENT && RECENT.app || []).find(r => r.party === p.Name && r.payload && r.payload.lpDest);
   $('fLpDest').value = last ? last.payload.lpDest : '';
   if (last && last.payload.lpType) $('fLpType').value = last.payload.lpType;
-  if (last && last.payload.lpGoods) $('fLpGoods').value = last.payload.lpGoods;
   $('fNote').value = p['Export Goods note'] || p.Name || '';
   if ($('fKind').value === 'CUSTOMER' && p.Name) $('fNote').value += ' - __ LOT';
   refresh();
@@ -733,7 +766,7 @@ function restoreDraft() {
   $('fOrder').value = oi; onOrder();
   fillInvTypes(d.f.fInvType); fillKinds(d.f.fKind); onKind();
   $('fParty').value = d.f.fParty; onParty();
-  DRAFT_FIELDS.forEach(id => { if (d.f[id] == null) return; if ($(id).type === 'checkbox') $(id).checked = d.f[id]; else $(id).value = d.f[id]; });
+  DRAFT_FIELDS.forEach(id => { if (d.f[id] != null) setVal(id, d.f[id]); });
   P.pkgs = d.pkgs; P.srcs = d.srcs || []; REQ_ID = d.reqId || '';
   drawPkgs(); drawSources(); suggestStart();
   RESTORING = false; refresh();
@@ -759,7 +792,9 @@ async function loadRecent() {
   RECENT.app.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b>${r.mode === 'TEST' ? ' <span class="badge TEST">test</span>' : ''}</td><td>${esc(shortDate(r.date))}</td><td>${esc(r.party)}</td><td>${esc(r.payload.po || '')}</td><td class="num">${esc(String(r.pkgs))} pkg</td><td class="num">${f0(Number(r.kg) || 0)} kg</td><td class="num">AED ${f2(Number(r.value) || 0)}</td><td style="white-space:nowrap"><button class="btn" onclick="copyApp(${k})">Copy</button>${r.mode === B.mode ? ` <button class="btn sec" onclick="copyApp(${k},true)">Edit</button>` : ''}${r.pdf ? ' ' + pdfBtns(r.pdf) : ''}</td></tr>`));
   RECENT.sheet.forEach((r, k) => appNos.indexOf(r.no) > -1 ? 0 : rows.push(`<tr><td><b>${esc(r.no)}</b> <span class="muted">(Excel)</span></td><td>${esc(r.date)}</td><td>${esc(r.party || r.goods)}</td><td>${esc(r.po)}</td><td class="num">${esc(r.cages)}</td><td class="num">${esc(r.kg)} kg</td><td class="num">AED ${esc(r.value)}</td><td><button class="btn sec" onclick="copySheet(${k})">Copy</button></td></tr>`));
   $('recent').innerHTML = rows.length ? `<table class="t"><thead><tr><th>Invoice</th><th>Date</th><th>To</th><th>Order</th><th class="num">Packages</th><th class="num">Net</th><th class="num">Value</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>
-    <p class="muted">Green Copy = made in this app: everything is copied (B/E lines too). <b>Edit</b> = change that same invoice, it keeps its number. Grey Copy = made in Excel before the app: party, order and number of crates are copied; pick the B/E again.</p>` : '<p class="muted">No previous exits found.</p>';
+    ${rows.length > 5 ? `<button class="link" onclick="document.querySelectorAll('#recent tr.hidden-row').forEach(r=>r.classList.remove('hidden-row'));this.remove()">show all ${rows.length}</button>` : ''}
+    <p class="muted" style="margin:4px 0 0">Copy = start from this exit · Edit = change it, keeps its number · Excel rows copy party, order and crates only.</p>` : '<p class="muted">No previous exits found.</p>';
+  [...document.querySelectorAll('#recent tbody tr')].forEach((r, i) => { if (i >= 5) r.classList.add('hidden-row'); });
 }
 function setOrderPo(po) { const oi = B.orders.findIndex(o => o.po === String(po)); if (oi > -1) { $('fOrder').value = oi; onOrder(); return true; } return false; }
 function nextNos(type, n) {
@@ -789,7 +824,7 @@ function copyApp(k, edit) {
     if ($('fParty').value !== p.party.Name) { const pt = B.parties.find(x => x.Name === p.party.Name); if (pt) { fillKinds(pt.Type); onKind(); fillParties(pt.Name); } }
     onParty();
   }
-  ['terms:fTerms', 'freight:fFreight', 'packing:fPacking', 'exportNote:fNote', 'dnNote:fDnNote', 'lpDest:fLpDest', 'lpType:fLpType', 'lpGoods:fLpGoods'].forEach(x => { const [a, b] = x.split(':'); if (p[a] != null) $(b).value = p[a]; });
+  ['terms:fTerms', 'freight:fFreight', 'packing:fPacking', 'exportNote:fNote', 'dnNote:fDnNote', 'lpDest:fLpDest', 'lpType:fLpType'].forEach(x => { const [a, b] = x.split(':'); if (p[a] != null) setVal(b, p[a]); });
   if (edit) { if (p.date) $('fDate').value = p.date; $('fOverride').value = p.valueOverride != null ? p.valueOverride : ''; }
   (p.packages || []).forEach(pk => {
     const no = edit ? String(pk.no) : nextNos(pk.carrier, 1)[0];
@@ -848,8 +883,25 @@ function _refresh() {
   if (Math.abs(n - cov) > 0.01) w.push(`B/E lines cover ${f0(cov)} kg but ${f0(n)} kg is going out`);
   P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > lineBal(s) + 0.001) w.push(`${s.be}${s.item ? ' item ' + s.item : ''} has only ${f0(lineBal(s))} left`); if (b && s.kg && !s.local && !beRate(s)) w.push(`${s.be}${s.item ? ' item ' + s.item : ''}: no CIF per kg in Import Goods (no KG stock) – value can't be worked out, fix the sheet or type the value manually`); });
   $('srcWarn').innerHTML = w.map(esc).join('<br>');
+  if (!LP_GOODS_MANUAL && $('fLpGoods').value !== autoGoods()) $('fLpGoods').value = autoGoods();
+  ['fLpDest', 'fLpType'].forEach(id => $(id).classList.toggle('need', !$(id).value.trim()));
+  $('moreSum').textContent = `More details – terms ${$('fTerms').value || '–'} · ${$('fFreight').value || 'no freight'} · packing ${$('fPacking').value || '–'}`;
+  drawTodo();
   showDoc(CUR_DOC);
   saveDraft();
+}
+/** bottom bar: what still needs filling, or ready */
+function drawTodo() {
+  const t = $('todo'); if (!t) return;
+  const e = problems(); t.style.display = 'flex'; t.classList.toggle('ok', !e.length);
+  t.innerHTML = e.length
+    ? `<b style="color:#b26a00">Still to do (${e.length}):</b> ` + e.map(x => `<span class="it" onclick="jumpTo(this.textContent)">${esc(x)}</span>`).join('') + `<span style="flex:1"></span><button class="btn sec" onclick="askGenerate()">Generate &amp; save</button>`
+    : `<b style="color:#2e7d32">✓ Ready</b> <span class="muted">Check the documents below, then generate.</span><span style="flex:1"></span><button class="btn" onclick="askGenerate()">Generate &amp; save</button>`;
+}
+function jumpTo(txt) {
+  const id = /destination|document type/i.test(txt) ? (/destination/i.test(txt) ? 'fLpDest' : 'fLpType') : /package|crate/i.test(txt) ? 'pkgCard' : /B\/E|kg|item|value|CIF/i.test(txt) ? 'beFind' : /party/i.test(txt) ? 'fParty' : '';
+  const el = id && $(id); if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (el.focus) setTimeout(() => el.focus(), 300);
 }
 const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note', 'Loading Permission'];
 const DOC_SHORT = { 'Commercial Invoice': 'Invoice', 'Packing List': 'Packing List', 'Delivery Note': 'Delivery Note', 'Loading Permission': 'Loading Permission' };
@@ -971,8 +1023,8 @@ function problems() {
   if (!o.profile) e.push('Order has no profile');
   if (!P.pkgs.length) e.push('No packages');
   if (!party().Name) e.push('No party chosen');
-  if (!$('fLpDest').value.trim()) e.push('Loading permission: type the destination (section 1)');
-  if (!$('fLpType').value.trim()) e.push('Loading permission: type the document type (section 1)');
+  if (!$('fLpDest').value.trim()) e.push('Type the destination (loading permission)');
+  if (!$('fLpType').value.trim()) e.push('Type the document type (loading permission)');
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
   if (Math.abs(n - cov) > 0.01) e.push('B/E kg does not match net kg');
   P.srcs.forEach(s => { const b = bill(s.be); if (b && s.kg > lineBal(s) + 0.001) e.push(s.be + (s.item ? ' item ' + s.item : '') + ' over balance'); });
