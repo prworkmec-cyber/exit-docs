@@ -170,7 +170,7 @@ td.num,th.num{text-align:right}
       <button class="btn sec" onclick="showDoc('Packing List')">Packing list</button>
       <button class="btn sec" onclick="showDoc('Delivery Note')">Delivery note</button>
       <span class="sp" style="flex:1"></span>
-      <button class="btn sec" onclick="printAll()">Print preview</button>
+      <button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
     </div>
     <div class="row" style="margin-top:8px;gap:16px">
@@ -742,7 +742,7 @@ async function loadRecent() {
   try { RECENT = await call('getRecent'); } catch (e) { $('recent').innerHTML = '<p class="warn">' + esc(e.message || e) + '</p>'; return; }
   const rows = [];
   const appNos = RECENT.app.map(r => r.no);
-  RECENT.app.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b>${r.mode === 'TEST' ? ' <span class="badge TEST">test</span>' : ''}</td><td>${esc(shortDate(r.date))}</td><td>${esc(r.party)}</td><td>${esc(r.payload.po || '')}</td><td class="num">${esc(String(r.pkgs))} pkg</td><td class="num">${f0(Number(r.kg) || 0)} kg</td><td class="num">AED ${f2(Number(r.value) || 0)}</td><td style="white-space:nowrap"><button class="btn" onclick="copyApp(${k})">Copy</button>${r.mode === B.mode ? ` <button class="btn sec" onclick="copyApp(${k},true)">Edit</button>` : ''}${r.pdf ? ` <a class="btn sec" style="text-decoration:none" href="${esc(r.pdf)}" target="_blank">📄 PDF</a>` : ''}</td></tr>`));
+  RECENT.app.forEach((r, k) => rows.push(`<tr><td><b>${esc(r.no)}</b>${r.mode === 'TEST' ? ' <span class="badge TEST">test</span>' : ''}</td><td>${esc(shortDate(r.date))}</td><td>${esc(r.party)}</td><td>${esc(r.payload.po || '')}</td><td class="num">${esc(String(r.pkgs))} pkg</td><td class="num">${f0(Number(r.kg) || 0)} kg</td><td class="num">AED ${f2(Number(r.value) || 0)}</td><td style="white-space:nowrap"><button class="btn" onclick="copyApp(${k})">Copy</button>${r.mode === B.mode ? ` <button class="btn sec" onclick="copyApp(${k},true)">Edit</button>` : ''}${r.pdf ? ' ' + pdfBtns(r.pdf) : ''}</td></tr>`));
   RECENT.sheet.forEach((r, k) => appNos.indexOf(r.no) > -1 ? 0 : rows.push(`<tr><td><b>${esc(r.no)}</b> <span class="muted">(Excel)</span></td><td>${esc(r.date)}</td><td>${esc(r.party || r.goods)}</td><td>${esc(r.po)}</td><td class="num">${esc(r.cages)}</td><td class="num">${esc(r.kg)} kg</td><td class="num">AED ${esc(r.value)}</td><td><button class="btn sec" onclick="copySheet(${k})">Copy</button></td></tr>`));
   $('recent').innerHTML = rows.length ? `<table class="t"><thead><tr><th>Invoice</th><th>Date</th><th>To</th><th>Order</th><th class="num">Packages</th><th class="num">Net</th><th class="num">Value</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>
     <p class="muted">Green Copy = made in this app: everything is copied (B/E lines too). <b>Edit</b> = change that same invoice, it keeps its number. Grey Copy = made in Excel before the app: party, order and number of crates are copied; pick the B/E again.</p>` : '<p class="muted">No previous exits found.</p>';
@@ -838,6 +838,16 @@ function _refresh() {
   saveDraft();
 }
 const DOC_NAMES = ['Commercial Invoice', 'Packing List', 'Delivery Note'];
+const DOC_SHORT = { 'Commercial Invoice': 'Invoice', 'Packing List': 'Packing List', 'Delivery Note': 'Delivery Note' };
+/** Log PDF cell → [{name,url}]. New exits have one line per document ("Invoice|url"); old ones one combined URL. */
+function pdfLinks(cell) {
+  const t = String(cell || '').trim(); if (!t) return [];
+  if (t.indexOf('|') < 0) return [{ name: 'All 3', url: t }];
+  return t.split('\n').filter(l => l.indexOf('|') > 0).map(l => { const i = l.indexOf('|'); return { name: l.slice(0, i), url: l.slice(i + 1) }; }).sort((x, y) => ['Invoice', 'Packing List', 'Delivery Note'].indexOf(x.name) - ['Invoice', 'Packing List', 'Delivery Note'].indexOf(y.name));
+}
+function pdfBtns(cell, cls) {
+  return pdfLinks(cell).map(p => `<a class="btn ${cls || 'sec'}" style="text-decoration:none;white-space:nowrap" href="${esc(p.url)}" target="_blank">📄 ${esc(p.name)}</a>`).join(' ');
+}
 const POS_DEFAULT = {
   'Commercial Invoice': { stamp: { x: 117, y: 178, w: 36, on: true }, sign: { x: 152, y: 185, w: 24, on: true } },
   'Packing List': { stamp: { x: 112, y: 195, w: 36, on: false }, sign: { x: 148, y: 205, w: 24, on: false } },
@@ -905,25 +915,26 @@ function sizeAdj(k, d) {
   putPos(CUR_DOC, pos);
 }
 const PAGE_CSS = '<style>@page{size:A4;margin:0}body{margin:0}.pg{page-break-after:always}.pg:last-child{page-break-after:auto}</style>';
-function allDocsHtml(docNo, isTest) {
+function allDocsHtml(docNo, isTest, names) {
   const d = buildData(docNo, isTest);
-  return '<html><head>' + PAGE_CSS + '</head><body>' + DOC_NAMES.map(n => pageHtml(n, d)).join('') + '</body></html>';
+  return '<html><head>' + PAGE_CSS + '</head><body>' + (names || DOC_NAMES).map(n => pageHtml(n, d)).join('') + '</body></html>';
 }
-function printAll(docNo) {
+function printAll(docNo, names) { printHtml(allDocsHtml(docNo || curNo(), B.mode === 'TEST', names)); }
+function printHtml(html) {
   const f = document.createElement('iframe'); f.style.position = 'fixed'; f.style.right = '0'; f.style.bottom = '0'; f.style.width = '0'; f.style.height = '0'; f.style.border = '0';
   document.body.appendChild(f);
-  f.srcdoc = allDocsHtml(docNo || curNo(), B.mode === 'TEST');
+  f.srcdoc = html;
   f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 60000); };
 }
 function loadLib(u) { return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error('could not load ' + u)); document.head.appendChild(sc); }); }
 /** The PDF is drawn in the browser so it looks exactly like the screen (stamp positions, fonts, boxes). */
-async function pdfData(docNo, isTest) {
+async function pdfData(docNo, isTest, names) {
   if (!window.html2canvas) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   if (!window.jspdf) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-3000px;top:0;width:210mm;background:#fff;font-size:initial;color:#000';
   const d = buildData(docNo, isTest);
-  box.innerHTML = DOC_NAMES.map(n => pageHtml(n, d)).join('');
+  box.innerHTML = (names || DOC_NAMES).map(n => pageHtml(n, d)).join('');
   document.body.appendChild(box);
   try {
     await Promise.all([...box.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
@@ -965,6 +976,15 @@ function askGenerate() {
     ${e.length ? '<p class="warn">' + e.map(esc).join('<br>') + '</p>' : ''}
     <p class="muted">${!records() ? 'Not recorded as an exit: no WKM number used, nothing written to Export Goods or B/E balances. PDF saved in the log.' : B.mode === 'LIVE' ? 'LIVE: this uses the number and writes to Export Goods.' : 'TEST MODE: writes to "Export Goods (APP TEST)" only, PDF marked TEST.'}</p>`, doGenerate);
 }
+let GEN_PARTS = [], GEN_NO = '', GEN_TEST = false;
+function dlPart(i) {
+  const p = GEN_PARTS[i]; if (!p) return;
+  const b64 = p.html.slice(p.html.indexOf('base64,') + 7), bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+  a.download = (GEN_TEST ? 'TEST_' : '') + GEN_NO + ' ' + p.short + '.pdf'; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
 async function doGenerate() {
   $('genBtn').disabled = true; $('genResult').textContent = 'Saving…';
   const d = buildData(curNo(), B.mode === 'TEST');
@@ -980,13 +1000,23 @@ async function doGenerate() {
     const res = await call('generate', payload, PIN);
     if (res.value !== d.raw.value) toast('Server value ' + res.value + ' used (preview showed ' + d.raw.value + ')', 6000);
     if (!payload.valueOverride && res.value !== d.raw.value) $('fOverride').value = res.value;
-    let html;
-    try { html = await pdfData(res.docNo, res.mode === 'TEST'); }
-    catch (e) { html = allDocsHtml(res.docNo, res.mode === 'TEST'); toast('PDF made by Google instead (' + (e.message || e) + ')', 6000); }
-    $('genResult').innerHTML = `<span class="ok">${esc(res.docNo)} saved to ${esc(res.sheet)} row ${res.row}. Making PDF…</span>`;
-    const url = await call('savePdf', res.docNo, html, PIN);
-    $('genResult').innerHTML = `<span class="ok"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row} · <a href="${esc(url)}" target="_blank">Open PDF</a></span>
-      <button class="btn sec" onclick="printAll('${esc(res.docNo)}')">Print</button>`;
+    const isT = res.mode === 'TEST', parts = [];
+    for (const n of DOC_NAMES) {
+      const short = DOC_SHORT[n];
+      $('genResult').innerHTML = `<span class="ok">${esc(res.docNo)} saved to ${esc(res.sheet)} row ${res.row}. Making ${esc(short)} PDF…</span>`;
+      let html = '';
+      try { html = await pdfData(res.docNo, isT, [n]); }
+      catch (e) { html = allDocsHtml(res.docNo, isT, [n]); toast('PDF made by Google instead (' + (e.message || e) + ')', 6000); }
+      let url = '';
+      try { url = await call('savePdf', res.docNo, html, PIN, short); } catch (e) { toast(short + ' PDF not saved to Drive: ' + (e.message || e), 8000); }
+      parts.push({ n, short, html, url, page: allDocsHtml(res.docNo, isT, [n]) });
+    }
+    GEN_PARTS = parts; GEN_NO = res.docNo; GEN_TEST = isT;
+    $('genResult').innerHTML = `<div class="ok" style="margin-bottom:6px"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row}</div>`
+      + parts.map((p, i) => `<div class="row" style="gap:6px;margin:4px 0"><b style="min-width:110px">${esc(p.short)}</b>
+        ${p.html.indexOf('data:application/pdf') === 0 ? `<button class="btn" onclick="dlPart(${i})">⬇ Download</button>` : ''}
+        <button class="btn sec" onclick="printHtml(GEN_PARTS[${i}].page)">Print</button>
+        ${p.url ? `<a class="btn sec" style="text-decoration:none" href="${esc(p.url)}" target="_blank">Open in Drive</a>` : ''}</div>`).join('');
     REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none'; endEdit(); loadRecent();
     await reboot();
     P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh();
@@ -1020,7 +1050,7 @@ async function loadLog() {
   const rows = await call('getLog', PIN);
   $('logBody').innerHTML = rows.map(r => `<tr><td><b>${esc(r['Doc No'])}</b></td><td>${esc(shortDate(r['Date']))}</td><td>${esc(r['Exit type'])}</td><td>${esc(r['Party'])}</td><td>${esc(r['Order PO'])}</td>
     <td class="num">${f0(r['Net kg'])}</td><td class="num">${f2(r['Value AED'])}</td><td>${esc(r['Crate/Trolley Nos'])}</td><td>${esc(r['Made by'])}</td><td>${esc(r['Mode'])}</td>
-    <td>${r['PDF'] ? `<a class="btn" style="text-decoration:none;white-space:nowrap" href="${esc(r['PDF'])}" target="_blank">📄 Open PDF</a>` : '<span class="muted">no PDF</span>'}</td>
+    <td>${r['PDF'] ? pdfBtns(r['PDF'], '') : '<span class="muted">no PDF</span>'}</td>
     <td>${/!\d+$/.test(String(r['Export row'])) ? `<button class="link" onclick="exportBE('${esc(r['Doc No'])}')">add export B/E</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="12">Nothing yet</td></tr>';
 }
 // ---------------------------------------------------------------- quick add: party / exit type
