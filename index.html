@@ -184,6 +184,7 @@ td.num,th.num{text-align:right}
       <button class="btn sec" onclick="showDoc('Delivery Note')">Delivery note</button>
       <button class="btn sec" onclick="showDoc('Loading Permission')">Loading permission</button>
       <span class="sp" style="flex:1"></span>
+      <button class="btn sec" onclick="openBePage1(usedBes())">🖨 B/E copies (page 1)</button>
       <button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
     </div>
@@ -602,6 +603,45 @@ function previewUrl(u) {
   if (m) return 'https://drive.google.com/embeddedfolderview?id=' + m[1] + '#list';
   return u; // My Cloud share links and others open as they are
 }
+/* ---- B/E copy: page 1 straight from the My Cloud share link in Import Goods column S ---- */
+const MYCLOUD_SHARE_API = 'https://prod-gateway.wdckeystone.com/shares/v1/shares/';
+async function beFileBytes(be) {
+  const b = bill(be); if (!b) throw new Error(be + ': not in Import Goods');
+  const m = String(b.file || '').match(/share\/([0-9a-f-]{36})/i);
+  if (!m) throw new Error(be + ': no My Cloud link in Import Goods column S');
+  let s;
+  try { s = (await fetch(MYCLOUD_SHARE_API + m[1]).then(r => r.json())).data; } catch (e) { throw new Error(be + ': My Cloud not answering (' + (e.message || e) + ')'); }
+  if (!s || !s.fileIds || !s.fileIds.length || !s.device) throw new Error(be + ': the My Cloud share link has been removed or expired');
+  const r = await fetch(s.device.network.proxyURL + '/sdk/v2/files/' + s.fileIds[0] + '/content?access_token=' + encodeURIComponent(s.shareToken));
+  if (!r.ok) throw new Error(be + ': My Cloud drive not reachable (' + r.status + ') – check it is switched on and online');
+  return r.arrayBuffer();
+}
+/** one PDF holding page 1 of each B/E */
+async function bePage1Pdf(bes) {
+  if (!window.PDFLib) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js');
+  const out = await PDFLib.PDFDocument.create();
+  for (const be of bes) {
+    const src = await PDFLib.PDFDocument.load(await beFileBytes(be), { ignoreEncryption: true });
+    const [p] = await out.copyPages(src, [0]); out.addPage(p);
+  }
+  return new Blob([await out.save()], { type: 'application/pdf' });
+}
+function usedBes() { return [...new Set(P.srcs.filter(s => s.be && bill(s.be)).map(s => s.be))]; }
+/** open page 1 of the given B/Es in a new tab (print / download from there) */
+async function openBePage1(bes, docNo) {
+  bes = (bes || []).filter(Boolean);
+  if (!bes.length) { toast('No B/E in this exit'); return; }
+  const w = window.open('', '_blank');
+  if (w) w.document.write('<p style="font:16px Segoe UI,Arial;padding:20px">Getting B/E copy from My Cloud… (' + bes.join(', ') + ')</p>');
+  try {
+    const url = URL.createObjectURL(await bePage1Pdf(bes));
+    if (w) w.location.href = url;
+    else { const a = document.createElement('a'); a.href = url; a.download = (docNo ? docNo + ' ' : '') + 'BE copy.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (e) {
+    if (w) w.document.body.innerHTML = '<p style="font:16px Segoe UI,Arial;padding:20px;color:#b00020">' + esc(e.message || e) + '</p>';
+    else toast(e.message || e, 8000);
+  }
+}
 function beDocs(be) {
   const b = bill(be); if (!b) return;
   $('bePrevT').textContent = 'Documents of B/E ' + be + ' · ' + b.supplier; $('bePrevT').dataset.be = be;
@@ -637,7 +677,7 @@ function drawSources() {
     const facts = [b.supInv && 'Supplier invoice ' + b.supInv + (b.invDate ? ' (' + b.invDate + ')' : ''), b.poNo && 'PO ' + b.poNo + (b.poDate ? ' (' + b.poDate + ')' : ''), b.project && 'Project ' + b.project, b.note && 'Note: ' + b.note].filter(Boolean).join(' · ');
     return `<div class="becard">
       <div class="hd"><b>B/E ${esc(b.be)}</b><span>(${beYear(b)}) · ${esc(b.date)} · ${esc(b.supplier)}</span><span style="flex:1"></span>
-        <button class="btn sec" onclick="beDocs('${esc(b.be)}')">📎 documents</button><button class="btn sec" onclick="removeBe('${esc(b.be)}')">✕ remove</button></div>
+        <button class="btn sec" onclick="beDocs('${esc(b.be)}')">📎 documents</button><button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">🖨 B/E page 1</button><button class="btn sec" onclick="removeBe('${esc(b.be)}')">✕ remove</button></div>
       <div class="muted">${esc(facts)}</div>
       <div style="margin-top:4px">Bill CIF <b>AED ${f2(b.cif)}</b> · Stock <b>${f0(b.totalKg)} kg</b> · ${b.perItem ? 'each item has its own CIF' : 'CIF per kg <b>' + b.rate.toFixed(4) + '</b>'} · Balance <b>${f0(b.balance)} kg</b>${b.released ? ' (' + f0(b.released) + ' kg already released by the app)' : ''}</div>
       <div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Item</th><th>Description</th><th class="num">Stock in B/E</th><th class="num">Balance</th><th class="num">CIF /kg</th><th>Use kg</th><th title="Ticked: only kg × production rate goes into the invoice">Local / duty paid</th><th class="num">CIF share</th><th class="num">Value in invoice</th><th class="num">Duty 5%</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -1045,7 +1085,7 @@ function askGenerate() {
     ${e.length ? '<p class="warn">' + e.map(esc).join('<br>') + '</p>' : ''}
     <p class="muted">${!records() ? 'Not recorded as an exit: no WKM number used, nothing written to Export Goods or B/E balances. PDF saved in the log.' : B.mode === 'LIVE' ? 'LIVE: this uses the number and writes to Export Goods.' : 'TEST MODE: writes to "Export Goods (APP TEST)" only, PDF marked TEST.'}</p>`, doGenerate);
 }
-let GEN_PARTS = [], GEN_NO = '', GEN_TEST = false;
+let GEN_PARTS = [], GEN_NO = '', GEN_TEST = false, GEN_BES = [];
 function dlPart(i) {
   const p = GEN_PARTS[i]; if (!p) return;
   const b64 = p.html.slice(p.html.indexOf('base64,') + 7), bin = atob(b64), u8 = new Uint8Array(bin.length);
@@ -1080,12 +1120,13 @@ async function doGenerate() {
       try { url = await call('savePdf', res.docNo, html, PIN, short); } catch (e) { toast(short + ' PDF not saved to Drive: ' + (e.message || e), 8000); }
       parts.push({ n, short, html, url, page: allDocsHtml(res.docNo, isT, [n]) });
     }
-    GEN_PARTS = parts; GEN_NO = res.docNo; GEN_TEST = isT;
+    GEN_PARTS = parts; GEN_NO = res.docNo; GEN_TEST = isT; GEN_BES = usedBes();
     $('genResult').innerHTML = `<div class="ok" style="margin-bottom:6px"><b>${esc(res.docNo)}</b> done · ${esc(res.sheet)} row ${res.row}</div>`
       + parts.map((p, i) => `<div class="row" style="gap:6px;margin:4px 0"><b style="min-width:110px">${esc(p.short)}</b>
         ${p.html.indexOf('data:application/pdf') === 0 ? `<button class="btn" onclick="dlPart(${i})">⬇ Download</button>` : ''}
         <button class="btn sec" onclick="printHtml(GEN_PARTS[${i}].page)">Print</button>
-        ${p.url ? `<a class="btn sec" style="text-decoration:none" href="${esc(p.url)}" target="_blank">Open in Drive</a>` : ''}</div>`).join('');
+        ${p.url ? `<a class="btn sec" style="text-decoration:none" href="${esc(p.url)}" target="_blank">Open in Drive</a>` : ''}</div>`).join('')
+      + (GEN_BES.length ? `<div class="row" style="gap:6px;margin:4px 0"><b style="min-width:110px">B/E copy</b><button class="btn" onclick="openBePage1(GEN_BES, GEN_NO)">🖨 Open page 1 to print</button><span class="muted">${esc(GEN_BES.join(', '))} · from My Cloud</span></div>` : '');
     REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none'; endEdit(); loadRecent();
     await reboot();
     P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh();
