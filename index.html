@@ -1048,9 +1048,9 @@ async function pdfData(docNo, isTest, names) {
     const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
     const pgs = box.querySelectorAll('.pg');
     for (let i = 0; i < pgs.length; i++) {
-      const cv = await window.html2canvas(pgs[i], { scale: 3.5, backgroundColor: '#ffffff' }); // ~330 dpi: sharp when printed
+      const cv = await window.html2canvas(pgs[i], { scale: 4, backgroundColor: '#ffffff' }); // ~385 dpi
       if (i) pdf.addPage();
-      pdf.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+      pdf.addImage(cv.toDataURL('image/png'), 'PNG', 0, 0, 210, 297, undefined, 'FAST'); // lossless: no blur around letters and lines
     }
     const uri = pdf.output('datauristring');
     return 'data:application/pdf;base64,' + uri.slice(uri.indexOf('base64,') + 7);
