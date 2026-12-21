@@ -345,9 +345,11 @@ async function call(fn, ...args) {
     });
   }
   let r;
-  try {
-    r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ key: appKey(), fn: fn, args: args }) });
-  } catch (e) { throw new Error('No connection to Google. Check the internet and try again.'); }
+  const body = JSON.stringify({ key: appKey(), fn: fn, args: args });
+  for (let t = 0; t < 3 && !r; t++) { // a dropped connection is tried again (generate is safe: it carries its own request id)
+    try { r = await fetch(API_URL, { method: 'POST', body: body }); }
+    catch (e) { if (t === 2) throw new Error('No connection to Google. Check the internet and try again.'); await new Promise(ok => setTimeout(ok, 1500 * (t + 1))); }
+  }
   let j;
   try { j = await r.json(); } catch (e) { throw new Error('Google sent an unexpected reply (HTTP ' + r.status + '). Try again.'); }
   if (!j.ok) throw new Error(j.error);
@@ -1286,12 +1288,38 @@ async function readExportDecl(h) {
     const doc = await pdfjsLib.getDocument({ data: buf }).promise, pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 2.6 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
     await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-    const text = (await w.recognize(c)).data.text, pairs = [], seen = {};
+    const rd = (await w.recognize(c, {}, { blocks: true })).data, pairs = [], seen = {};
     const re = /(\d{4,7})\s+[|(\[]?\s*(\d[\d,]*\.\d{1,3})/g; let x;
-    while ((x = re.exec(text))) { if (histMatch(x[1], h.date) && !seen[x[1]]) { seen[x[1]] = 1; pairs.push(x[1] + '=' + num(x[2])); } }
-    if (pairs.length) return { file: f.name, text: pairs.join(', ') };
+    while ((x = re.exec(rd.text))) { if (histMatch(x[1], h.date) && !seen[x[1]]) { seen[x[1]] = 1; pairs.push(x[1] + '=' + num(x[2])); } }
+    // better: read the B/E NO (36) and QTY (34) columns of the WEIGHT / CLASSIFICATION box on their own and pair them row by row
+    const words = (rd.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines.flatMap(l => l.words)));
+    let box = [];
+    try { box = (await readBeBox(c, words)) || []; } catch (e) { box = []; }
+    const sum = a => a.reduce((t, p) => t + num(p.split('=')[1]), 0);
+    const boxOk = box.filter(p => !/=\?$/.test(p) && histMatch(p.split('=')[0], h.date));
+    const pick = Math.abs(sum(boxOk) - h.net) <= 1 ? boxOk : Math.abs(sum(pairs) - h.net) <= 1 ? pairs : (box.length >= pairs.length ? box : pairs);
+    if (pick.length) return { file: f.name, text: pick.join(', ') };
   }
   return { file: files.map(f => f.name).join(', ') || 'no PDF in folder', text: '' };
+}
+let TDIG = null;
+/** B/E NO + QTY columns of the export declaration, found from "PKGS" in the first row or the BENEFICIARY header next to the box */
+async function readBeBox(c, words) {
+  if (!TDIG) { TDIG = await Tesseract.createWorker('eng'); await TDIG.setParameters({ tessedit_char_whitelist: '0123456789.,', tessedit_pageseg_mode: '6' }); }
+  const W = c.width, Hh = c.height;
+  const pk = words.find(x => /PKGS/i.test(x.text) && x.bbox.y0 > Hh * 0.4), bn = words.find(x => /BENEFIC/i.test(x.text) && x.bbox.y0 > Hh * 0.4);
+  let x0, y0;
+  if (pk) { x0 = pk.bbox.x0 / W; y0 = pk.bbox.y0 / Hh - 0.006; } else if (bn) { x0 = bn.bbox.x0 / W + 0.524; y0 = bn.bbox.y1 / Hh + 0.002; } else return null;
+  const crop = (a, b) => { const cv = document.createElement('canvas'), sx = (x0 + a) * W, sw = (b - a) * W, sy = y0 * Hh, sh = 0.085 * Hh; cv.width = sw * 2; cv.height = sh * 2;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(c, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv; };
+  const lines = async cv => ((await TDIG.recognize(cv, {}, { blocks: true })).data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines)).map(l => ({ t: l.text.replace(/\s+/g, ''), y: (l.bbox.y0 + l.bbox.y1) / 2 }));
+  const be = (await lines(crop(-0.175, -0.110))).filter(l => /^\d{4,7}$/.test(l.t));
+  const qt = (await lines(crop(-0.080, -0.004))).filter(l => /\d[.,]\d/.test(l.t));
+  const rowH = 0.0093 * Hh * 2;
+  return be.map(b => {
+    const q = qt.reduce((best, x) => !best || Math.abs(x.y - b.y) < Math.abs(best.y - b.y) ? x : best, null);
+    return q && Math.abs(q.y - b.y) < rowH * 0.7 ? b.t + '=' + num(q.t.replace(/,(?=\d{3}\.)/, '')) : b.t + '=?';
+  });
 }
 async function readOne(i) {
   const h = HIST[i]; h.state = 'reading'; drawHist();
