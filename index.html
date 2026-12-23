@@ -914,8 +914,13 @@ function pickResv() {
   const d = parseD(r.date); if (d) $('fDate').value = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   const digits = (r.po.match(/\d{3,}/) || [''])[0], oi = B.orders.findIndex(o => digits && String(o.po) === digits);
   if (oi > -1 && $('fOrder').value !== String(oi)) { $('fOrder').value = oi; onOrder(); }
-  const w = String(r.note).split(/[\s-]+/)[0].toUpperCase(), po = w ? [...$('fParty').options].find(o => o.value.toUpperCase().indexOf(w) === 0) : null;
-  if (po && $('fParty').value !== po.value) { $('fParty').value = po.value; onParty(); }
+  // party from the row's note (column O); switch the exit type first when that party is of another type (e.g. Testori = CUSTOMER)
+  const w = String(r.note).split(/[\s-]+/)[0].toUpperCase(), pp = w ? B.parties.find(p => p.Name.toUpperCase().indexOf(w) === 0) : null;
+  if (pp) {
+    if (pp.Type && $('fKind').value !== String(pp.Type).toUpperCase() && [...$('fKind').options].some(o => o.value === String(pp.Type).toUpperCase())) { $('fKind').value = String(pp.Type).toUpperCase(); onKind(); }
+    if ($('fParty').value !== pp.Name) { $('fParty').value = pp.Name; onParty(); }
+  }
+  if (r.note) $('fNote').value = r.note;
   $('nextNo').textContent = r.docNo + ' (reserved)';
   $('resvInfo').innerHTML = `Row ${r.row} of Export Goods · ${esc(r.goods)}${r.remark ? ' · ' + esc(r.remark) : ''}${oi < 0 && r.po ? ' · <b style="color:#b26a00">order "' + esc(r.po) + '" not found – pick it</b>' : ''}`;
   refresh();
