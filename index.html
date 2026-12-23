@@ -120,8 +120,8 @@ td.num,th.num{text-align:right}
   <div class="card">
     <h3>1 · Dispatch</h3>
     <div class="row" id="numPick" style="gap:14px;align-items:center;flex-wrap:wrap;margin:-2px 0 10px">
-      <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="radio" name="numMode" value="new" checked onchange="setNumMode()"> New number <b id="newNoLbl"></b></label>
-      <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="radio" name="numMode" value="res" onchange="setNumMode()"> Reserved number</label>
+      <label style="display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap;font-size:14px;width:auto"><input type="radio" name="numMode" value="new" checked onchange="setNumMode()"> New number <b id="newNoLbl"></b></label>
+      <label style="display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap;font-size:14px;width:auto"><input type="radio" name="numMode" value="res" onchange="setNumMode()"> Reserved number</label>
       <select id="fResv" onchange="pickResv()" style="display:none;min-width:280px"></select>
       <span id="resvInfo" class="muted"></span>
     </div>
@@ -899,7 +899,7 @@ async function loadReserved() {
 function drawResv() {
   $('fResv').innerHTML = '<option value="">– pick the reserved number –</option>' + RESV.map(r => `<option value="${esc(r.docNo)}" ${r.docNo === RESV_NO ? 'selected' : ''}>${esc(r.docNo)} · ${esc(r.date)} · ${esc(r.note || r.po)}${r.extra ? ' · ' + esc(r.extra) : ''}</option>`).join('');
   const res = document.querySelector('input[name=numMode][value=res]');
-  res.parentElement.lastChild.textContent = ' Reserved number' + (RESV.length ? ' (' + RESV.length + ' free)' : ' (none free)');
+  res.parentElement.lastChild.textContent = 'Reserved number' + (RESV.length ? ' (' + RESV.length + ' free)' : ' (none free)');
 }
 function setNumMode() {
   const res = document.querySelector('input[name=numMode]:checked').value === 'res';
