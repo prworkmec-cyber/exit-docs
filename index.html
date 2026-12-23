@@ -38,7 +38,7 @@ table.t input,table.t select{padding:4px 5px}
 .warn{color:#b3261e;font-size:12px}
 .ok{color:#1b5e20;font-size:12px}
 .sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.sum div{background:#f1f6f2;border-radius:6px;padding:8px}
+.sum div{background:#f1f6f2;border-radius:6px;padding:8px;text-align:center}
 .sum b{display:block;font-size:18px}
 .muted{color:#6b7a70;font-size:12px}
 .becard{border:1px solid #c4cfc7;border-radius:8px;padding:10px;margin-top:10px;background:#fbfdfb}
@@ -83,6 +83,8 @@ td.num,th.num{text-align:right}
 .todo .it{background:#fff8e1;border:1px solid #f9d77e;border-radius:14px;padding:3px 10px;font-size:13px;cursor:pointer}
 .todo .it:hover{background:#ffecb3}
 .hidden-row{display:none}
+.t th.cc,.t td.cc{text-align:center;vertical-align:middle}
+.t td.cc input[type=checkbox]{margin:0 auto;display:block}
 .sbox{border:1px solid #dfe5e1;border-radius:8px;padding:6px 14px;min-width:120px;background:#fafcfb}
 </style>
 </head>
@@ -134,7 +136,7 @@ td.num,th.num{text-align:right}
     <div class="sub">Loading permission</div>
     <div class="grid">
       <div><label>Destination <span class="req">must fill</span></label><input id="fLpDest" placeholder="e.g. UMM AL QUWAIN" oninput="refresh()"></div>
-      <div><label>Document type</label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
+      <div><label>Customs type <span class="muted">(IMPORT = into UAE · EXPORT = out of UAE)</span></label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
       <div><label>Goods <span class="muted" id="lpGoodsSrc">(from order)</span></label><input id="fLpGoods" value="AIR FILTER CAGE" oninput="LP_GOODS_MANUAL=true;$('lpGoodsSrc').textContent='(typed)';refresh()"></div>
     </div>
     <details class="more"><summary id="moreSum">More details</summary>
@@ -164,6 +166,7 @@ td.num,th.num{text-align:right}
 
   <div class="card">
     <h3>3 · Value (from Import Goods B/E)</h3>
+    <div id="valRule" class="muted" style="margin:-4px 0 8px;padding:6px 10px;border-left:3px solid #1b5e20;background:#f4f8f5"></div>
     <div class="row" style="align-items:flex-end">
       <div style="flex:1;min-width:280px"><label>Find import B/E – type any part of the number (e.g. 146276) and pick it</label>
         <input id="beFind" list="beList" placeholder="type B/E number…" autocomplete="off" onchange="beFindPick()" onkeydown="if(event.key==='Enter')beFindPick()"></div>
@@ -176,8 +179,8 @@ td.num,th.num{text-align:right}
     <div class="sum" style="margin-top:10px">
       <div>Net kg going out<b id="sNet">0</b></div>
       <div>kg covered by B/E lines<b id="sCov">0</b></div>
-      <div>Invoice value AED<b id="sVal">0</b></div>
-      <div title="5% of the invoice value of goods from outside the UAE" style="background:#fff3e0">Customs duty 5%<b id="sDuty">0</b></div>
+      <div id="sValBox">Invoice value AED<b id="sVal">0</b></div>
+      <div title="Into the UAE: 5% of the invoice value. Export: no duty" style="background:#fff3e0">Customs duty 5%<b id="sDuty">0</b></div>
       <div title="Customs charge for the export B/E (setting EXPORT_CHARGE)" style="background:#fff3e0">Customs charges<b id="sChg">0</b></div>
       <div title="Duty + customs charges – must be in the customs deposit before you submit the B/E" style="background:#ffe0b2">Total needed in deposit<b id="sDep">0</b></div>
       <div><label>Fix value manually (optional)</label><input id="fOverride" type="number" step="0.01" oninput="refresh()"></div>
@@ -629,7 +632,11 @@ function beRate(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s);
 function editBack(be, item) { return EDIT_SRCS.filter(x => x.be === be && (item == null || String(x.item || '') === String(item || ''))).reduce((t, x) => t + (Number(x.kg) || 0), 0); }
 function lineBal(s) { const b = bill(s.be); if (!b) return 0; const l = bLine(s); const bb = b.balance + editBack(s.be); return l ? Math.min(l.balance + editBack(s.be, s.item), bb) : bb; }
 function isImported(s) { return !!s.be && !s.local; }
-function srcRate(s) { return Number(B.settings.PROD_RATE) + (isImported(s) ? beRate(s) : 0); }
+/** customs type of this exit (loading permission box): EXPORT = out of the UAE, anything else = into the UAE */
+function isExport() { return String(($('fLpType') || {}).value || '').trim().toUpperCase() === 'EXPORT'; }
+function prodRate() { return isExport() ? 0 : Number(B.settings.PROD_RATE); }
+function cifCounted(s) { return !!s.be && (isExport() || !s.local); }
+function srcRate(s) { return prodRate() + (cifCounted(s) ? beRate(s) : 0); }
 function dutyRate() { const d = B.settings.DUTY_RATE; return d === undefined || d === '' ? 0.05 : Number(d); }
 function previewUrl(u) {
   let m = u.match(/\/file\/d\/([\w-]+)/) || u.match(/drive\.google\.com.*[?&]id=([\w-]+)/);
@@ -698,9 +705,9 @@ function lineRow(s, k, b) {
     <td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit || '') : '–'}${l.cif && b.perItem ? `<div class="muted">CIF ${f2(l.cif)}</div>` : ''}</td>
     <td class="num">${f0(lineBal(s))}</td>
     <td class="num" id="rt${k}"></td>
-    <td style="width:100px"><input type="number" min="0" value="${s.kg || ''}" placeholder="0" oninput="P.srcs[${k}].kg=Number(this.value);REQ_ID='';refresh()"></td>
-    <td style="text-align:center"><input type="checkbox" ${s.local ? 'checked' : ''} onchange="P.srcs[${k}].local=this.checked;refresh()"></td>
-    <td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td></tr>`;
+    <td class="cc" style="width:100px"><input type="number" min="0" value="${s.kg || ''}" placeholder="0" style="text-align:center" oninput="P.srcs[${k}].kg=Number(this.value);REQ_ID='';refresh()"></td>
+    <td class="cc"><input type="checkbox" ${s.local ? 'checked' : ''} onchange="P.srcs[${k}].local=this.checked;refresh()"></td>
+    <td class="cc" id="bv${k}"></td><td class="cc" id="pc${k}"></td><td class="cc" id="vl${k}"></td><td class="cc" id="dt${k}"></td></tr>`;
 }
 function drawSources() {
   fillBeList();
@@ -715,14 +722,14 @@ function drawSources() {
         <button class="btn sec" onclick="beDocs('${esc(b.be)}')">📎 documents</button><button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">🖨 B/E page 1</button><button class="btn sec" onclick="removeBe('${esc(b.be)}')">✕ remove</button></div>
       <div class="muted">${esc(facts)}</div>
       <div style="margin-top:4px">Bill CIF <b>AED ${f2(b.cif)}</b> · Stock <b>${f0(b.totalKg)} kg</b> · ${b.perItem ? 'each item has its own CIF' : 'CIF per kg <b>' + b.rate.toFixed(4) + '</b>'} · Balance <b>${f0(b.balance)} kg</b>${b.released ? ' (' + f0(b.released) + ' kg already released by the app)' : ''}</div>
-      <div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Item</th><th>Description</th><th class="num">Stock in B/E</th><th class="num">Balance</th><th class="num">CIF /kg</th><th>Use kg</th><th title="Ticked: only kg × production rate goes into the invoice">Local / duty paid</th><th class="num">CIF share</th><th class="num">Value in invoice</th><th class="num">Duty 5%</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>Item</th><th>Description</th><th class="num">Stock in B/E</th><th class="num">Balance</th><th class="num">CIF /kg</th><th class="cc">Use kg</th><th class="cc" title="Into the UAE: ticked = no CIF value, production cost only. Export: CIF value is always counted">Local / duty paid</th><th class="cc">CIF value</th><th class="cc">Production cost</th><th class="cc">Value in invoice</th><th class="cc">Duty 5%</th></tr></thead><tbody>${rows}</tbody></table></div>
     </div>`;
   }).join('');
   const locals = P.srcs.map((s, k) => s.be ? '' : `<tr><td>Local / duty-paid material (no B/E) – production cost only</td>
-      <td style="width:110px"><input type="number" min="0" value="${s.kg}" oninput="P.srcs[${k}].kg=Number(this.value);P.srcs[${k}].auto=false;REQ_ID='';refresh()"></td>
-      <td class="num" id="rt${k}"></td><td class="num muted" id="bv${k}"></td><td class="num" id="vl${k}"></td><td class="num" id="dt${k}"></td>
+      <td class="cc" style="width:110px"><input type="number" min="0" value="${s.kg}" style="text-align:center" oninput="P.srcs[${k}].kg=Number(this.value);P.srcs[${k}].auto=false;REQ_ID='';refresh()"></td>
+      <td class="cc" id="rt${k}"></td><td class="cc" id="bv${k}"></td><td class="cc" id="pc${k}"></td><td class="cc" id="vl${k}"></td><td class="cc" id="dt${k}"></td>
       <td><button class="btn sec" onclick="P.srcs.splice(${k},1);drawSources();refresh()">✕</button></td></tr>`).join('');
-  if (locals) html += `<div class="becard"><div class="scroll"><table class="t"><thead><tr><th></th><th>kg</th><th class="num">Rate</th><th class="num"></th><th class="num">Value in invoice</th><th class="num">Duty</th><th></th></tr></thead><tbody>${locals}</tbody></table></div></div>`;
+  if (locals) html += `<div class="becard"><div class="scroll"><table class="t"><thead><tr><th></th><th class="cc">kg</th><th class="cc">Rate</th><th class="cc">CIF value</th><th class="cc">Production cost</th><th class="cc">Value in invoice</th><th class="cc">Duty 5%</th><th></th></tr></thead><tbody>${locals}</tbody></table></div></div>`;
   if (!html) html = '<p class="muted">No material lines yet – add packages first, then find the import B/E above.</p>';
   $('beCards').innerHTML = html;
 }
@@ -730,12 +737,12 @@ function roundUp5(v) { const step = Number(B.settings.ROUND_TO) || 5; return Mat
 function valuation() {
   let total = 0, imported = false, dutyT = 0;
   const lines = P.srcs.map(s => {
-    const kg = Number(s.kg) || 0, rate = srcRate(s), v = kg * rate, info = s.be ? kg * beRate(s) : null;
-    const duty = isImported(s) ? v * dutyRate() : 0;
+    const kg = Number(s.kg) || 0, rate = srcRate(s), v = kg * rate, info = s.be ? kg * beRate(s) : null, pc = kg * prodRate();
+    const duty = isExport() ? 0 : v * dutyRate(); // into the UAE: 5% on the invoice value (production cost, + CIF when not local)
     if (isImported(s) && kg) imported = true;
-    total += v; dutyT += duty; return { s, kg, rate, v, info, duty };
+    total += v; dutyT += duty; return { s, kg, rate, v, info, pc, duty };
   });
-  const addon = imported ? Number(B.settings.MATERIAL_ADDON) || 0 : 0;
+  const addon = imported && !isExport() ? Number(B.settings.MATERIAL_ADDON) || 0 : 0;
   total = roundUp5(total + addon); // always up to the next 5 AED (1342 -> 1345)
   const ov = $('fOverride').value;
   return { lines, addon, duty: r2(dutyT), calc: total, value: ov !== '' ? Number(ov) : total, overridden: ov !== '' };
@@ -776,8 +783,8 @@ function buildData(docNo, isTest) {
   const invLines = []; let sr = 1;
   const allKg = val.lines.reduce((s, l) => s + l.kg, 0);
   const localBes = val.lines.filter(l => l.s.be && l.s.local).map(l => l.s.be + (l.s.item ? ' item ' + l.s.item : '')).join(', ');
-  if (allKg) invLines.push({ sr: sr++, title: 'PRODUCTION COST', note: 'All material × ' + f2(S.PROD_RATE) + ' AED/kg' + (localBes ? ' (local / duty paid: B/E ' + localBes + ')' : ''), unit: 'Kgs', qty: f0(allKg), unitPrice: f2(S.PROD_RATE), amount: f2(allKg * S.PROD_RATE) });
-  val.lines.filter(l => isImported(l.s) && l.kg).forEach(l => {
+  if (allKg && !isExport()) invLines.push({ sr: sr++, title: 'PRODUCTION COST', note: 'All material × ' + f2(S.PROD_RATE) + ' AED/kg' + (localBes ? ' (local / duty paid: B/E ' + localBes + ')' : ''), unit: 'Kgs', qty: f0(allKg), unitPrice: f2(S.PROD_RATE), amount: f2(allKg * S.PROD_RATE) });
+  val.lines.filter(l => cifCounted(l.s) && l.kg).forEach(l => {
     const b = bill(l.s.be) || {};
     const ln = bLine(l.s), own = b.perItem && ln;
     invLines.push({ sr: sr++, title: 'IMPORT GOODS CIF VALUE', note: 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ' · CIF ' + f2(own ? ln.cif : b.cif) + ' ÷ ' + f0(own ? ln.stock : b.totalKg) + ' kg', unit: 'Kgs', qty: f0(l.kg), unitPrice: beRate(l.s).toFixed(4), amount: f2(l.kg * beRate(l.s)) });
@@ -787,12 +794,12 @@ function buildData(docNo, isTest) {
 
   // one-line invoice exactly like the Excel invoices: description block + total kg × rate
   const nfsLine = String(kind()['Not for sale']).toUpperCase() === 'YES' ? 'This material is not for sale send for Powder Coting' : '';
-  const invDesc = ['PRODUCTION COST', 'IMPORT GOODS CIF VALUE']
+  const invDesc = (isExport() ? ['CIF VALUE'] : ['PRODUCTION COST', 'IMPORT GOODS CIF VALUE'])
     .concat(its.map((it, i) => it.code + '\n' + it.desc + (totalsQty[i] ? '\n(' + totalsQty[i] + ' PCS)' : '')))
     .concat(nfsLine ? [nfsLine] : []).join('\n');
   const invKgN = allKg || net;
   const rateN = invKgN ? val.value / invKgN : 0;
-  const cifLines = val.lines.filter(l => isImported(l.s) && l.kg).map(l => 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ': ' + f0(l.kg) + ' kg × ' + beRate(l.s).toFixed(4) + ' = AED ' + f2(l.kg * beRate(l.s)));
+  const cifLines = val.lines.filter(l => cifCounted(l.s) && l.kg).map(l => 'B/E ' + l.s.be + (l.s.item ? ' item ' + l.s.item : '') + ': ' + f0(l.kg) + ' kg × ' + beRate(l.s).toFixed(4) + ' = AED ' + f2(l.kg * beRate(l.s)));
   return {
     invTitle: invType().Name, invHeading: invType().Name,
     invDesc, invKg: f0(invKgN), invRate: Math.abs(rateN - Math.round(rateN * 100) / 100) < 1e-9 ? f2(rateN) : rateN.toFixed(4),
@@ -884,7 +891,7 @@ function curNo() { return EDIT_DOC || RESV_NO || B.nextNo; }
 /* ---- reserved numbers: given to a customer in advance (Export Goods row with a number but no value yet) ---- */
 let RESV = [], RESV_NO = '';
 async function loadReserved() {
-  try { RESV = await call('getReserved'); } catch (e) { RESV = []; }
+  try { RESV = (await call('getReserved')) || []; } catch (e) { RESV = []; }
   $('newNoLbl').textContent = B.nextNo;
   if (RESV_NO && !RESV.some(r => r.docNo === RESV_NO)) clearResv();
   drawResv();
@@ -992,7 +999,16 @@ function refresh() { clearTimeout(_rt); _rt = setTimeout(_refresh, 150); }
 function _refresh() {
   if (!B) return;
   const val = valuation();
-  val.lines.forEach((l, k) => { if ($('rt' + k)) { $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : f2(B.settings.PROD_RATE) + '/kg'; $('bv' + k).textContent = l.info == null ? '–' : f2(l.info) + (l.s.local ? ' (local – not counted)' : ''); $('vl' + k).textContent = f2(l.v); $('vl' + k).title = isImported(l.s) ? 'CIF share + production cost' : 'production cost only'; $('dt' + k).textContent = l.duty ? f2(l.duty) : '–'; } });
+  val.lines.forEach((l, k) => { if ($('rt' + k)) {
+    $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : f2(prodRate()) + '/kg';
+    $('bv' + k).innerHTML = l.info == null ? '–' : cifCounted(l.s) ? f2(l.info) : '<span class="muted">' + f2(l.info) + '<br>local – not counted</span>';
+    $('pc' + k).innerHTML = isExport() ? '<span class="muted">– export</span>' : f2(l.pc);
+    $('vl' + k).innerHTML = '<b>' + f2(l.v) + '</b>'; $('vl' + k).title = isExport() ? 'export: CIF value only' : cifCounted(l.s) ? 'CIF value + production cost' : 'production cost only';
+    $('dt' + k).innerHTML = isExport() ? '<span class="muted">– export</span>' : f2(l.duty); } });
+  if ($('sValBox')) $('sValBox').firstChild.textContent = isExport() ? 'Invoice value AED (CIF value)' : 'Invoice value AED (production cost' + (val.lines.some(l => cifCounted(l.s) && l.kg) ? ' + CIF value)' : ')');
+  if ($('valRule')) $('valRule').innerHTML = isExport()
+    ? '<b>EXPORT – out of the UAE:</b> invoice value = CIF value of every B/E line (local or not). No production cost, no 5% duty.'
+    : '<b>Into the UAE (' + esc(String($('fLpType').value || 'IMPORT').toUpperCase()) + '):</b> invoice value = production cost (' + f2(B.settings.PROD_RATE) + ' AED/kg) + CIF value of lines not ticked local. 5% duty on that value.';
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
   $('sNet').textContent = f0(n); $('sCov').textContent = f0(cov);
   $('sVal').textContent = f2(val.calc) + (val.addon ? ' (incl. +' + val.addon + ')' : '');
