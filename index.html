@@ -117,6 +117,12 @@ td.num,th.num{text-align:right}
 
   <div class="card">
     <h3>1 · Dispatch</h3>
+    <div class="row" id="numPick" style="gap:14px;align-items:center;flex-wrap:wrap;margin:-2px 0 10px">
+      <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="radio" name="numMode" value="new" checked onchange="setNumMode()"> New number <b id="newNoLbl"></b></label>
+      <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="radio" name="numMode" value="res" onchange="setNumMode()"> Reserved number</label>
+      <select id="fResv" onchange="pickResv()" style="display:none;min-width:280px"></select>
+      <span id="resvInfo" class="muted"></span>
+    </div>
     <div class="grid">
       <div><label>Order</label><select id="fOrder" onchange="onOrder()"></select></div>
       <div><label>Invoice type <button class="link" onclick="newInvType()">+ new</button></label><select id="fInvType" onchange="onInvType()"></select></div>
@@ -409,6 +415,7 @@ async function start() {
   initForm();
   restoreDraft();
   loadRecent();
+  loadReserved();
 }
 window.addEventListener('load', start);
 function toggleMode() {
@@ -873,13 +880,53 @@ function nextNos(type, n) {
 }
 function startCopy() { REQ_ID = ''; P.pkgs = []; P.srcs = []; $('fOverride').value = ''; $('fDate').value = B.today; }
 let EDIT_DOC = '', EDIT_SRCS = [];
-function curNo() { return EDIT_DOC || B.nextNo; }
+function curNo() { return EDIT_DOC || RESV_NO || B.nextNo; }
+/* ---- reserved numbers: given to a customer in advance (Export Goods row with a number but no value yet) ---- */
+let RESV = [], RESV_NO = '';
+async function loadReserved() {
+  try { RESV = await call('getReserved'); } catch (e) { RESV = []; }
+  $('newNoLbl').textContent = B.nextNo;
+  if (RESV_NO && !RESV.some(r => r.docNo === RESV_NO)) clearResv();
+  drawResv();
+}
+function drawResv() {
+  $('fResv').innerHTML = '<option value="">– pick the reserved number –</option>' + RESV.map(r => `<option value="${esc(r.docNo)}" ${r.docNo === RESV_NO ? 'selected' : ''}>${esc(r.docNo)} · ${esc(r.date)} · ${esc(r.note || r.po)}${r.extra ? ' · ' + esc(r.extra) : ''}</option>`).join('');
+  const res = document.querySelector('input[name=numMode][value=res]');
+  res.parentElement.lastChild.textContent = ' Reserved number' + (RESV.length ? ' (' + RESV.length + ' free)' : ' (none free)');
+}
+function setNumMode() {
+  const res = document.querySelector('input[name=numMode]:checked').value === 'res';
+  if (res && EDIT_DOC) { toast('Finish or cancel the edit first'); document.querySelector('input[name=numMode][value=new]').checked = true; return; }
+  $('fResv').style.display = res ? '' : 'none';
+  if (!res) clearResv(); else if (!RESV.length) $('resvInfo').textContent = 'No reserved numbers free – every Export Goods number already has a value';
+  refresh();
+}
+function clearResv() {
+  RESV_NO = ''; $('resvInfo').textContent = ''; $('fResv').value = '';
+  const n = document.querySelector('input[name=numMode][value=new]'); if (n) n.checked = true; $('fResv').style.display = 'none';
+  $('nextNo').textContent = records() ? B.nextNo : 'PF (not recorded)';
+}
+function pickResv() {
+  const r = RESV.find(x => x.docNo === $('fResv').value);
+  RESV_NO = r ? r.docNo : '';
+  if (!r) { $('resvInfo').textContent = ''; $('nextNo').textContent = B.nextNo; refresh(); return; }
+  // take what the reserved row already says: date, order, party
+  const d = parseD(r.date); if (d) $('fDate').value = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const digits = (r.po.match(/\d{3,}/) || [''])[0], oi = B.orders.findIndex(o => digits && String(o.po) === digits);
+  if (oi > -1 && $('fOrder').value !== String(oi)) { $('fOrder').value = oi; onOrder(); }
+  const w = String(r.note).split(/[\s-]+/)[0].toUpperCase(), po = w ? [...$('fParty').options].find(o => o.value.toUpperCase().indexOf(w) === 0) : null;
+  if (po && $('fParty').value !== po.value) { $('fParty').value = po.value; onParty(); }
+  $('nextNo').textContent = r.docNo + ' (reserved)';
+  $('resvInfo').innerHTML = `Row ${r.row} of Export Goods · ${esc(r.goods)}${r.remark ? ' · ' + esc(r.remark) : ''}${oi < 0 && r.po ? ' · <b style="color:#b26a00">order "' + esc(r.po) + '" not found – pick it</b>' : ''}`;
+  refresh();
+}
 function endEdit() { EDIT_DOC = ''; EDIT_SRCS = []; $('editBar').style.display = 'none'; $('nextNo').textContent = records() ? B.nextNo : 'PF (not recorded)'; }
 function cancelEdit() { endEdit(); P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh(); toast('Edit cancelled – nothing changed'); }
 function copyApp(k, edit) {
   const r = RECENT.app[k], p = r.payload;
   startCopy();
   endEdit();
+  if (edit) clearResv();
   if (edit) {
     EDIT_DOC = r.no; EDIT_SRCS = (p.sources || []).slice();
     $('editBar').innerHTML = 'Editing <b>' + esc(r.no) + '</b> – Generate will update this same invoice (same number, same Export Goods row). <button class="link" onclick="cancelEdit()">Cancel edit</button>';
@@ -1091,6 +1138,7 @@ function problems() {
   if (!o.profile) e.push('Order has no profile');
   if (!P.pkgs.length) e.push('No packages');
   if (!party().Name) e.push('No party chosen');
+  if (document.querySelector('input[name=numMode][value=res]')?.checked && !RESV_NO) e.push('Pick the reserved number (section 1)');
   if (!$('fLpDest').value.trim()) e.push('Type the destination (loading permission)');
   if (!$('fLpType').value.trim()) e.push('Type the document type (loading permission)');
   const n = netKg(), cov = r2(P.srcs.reduce((s, x) => s + (Number(x.kg) || 0), 0));
@@ -1105,7 +1153,7 @@ function askGenerate() {
   const d = buildData(curNo(), B.mode === 'TEST');
   const hard = e.filter(x => x.indexOf('warning') === -1);
   if (hard.length) { modal('<b>Fix first:</b><br>' + hard.map(esc).join('<br>'), () => {}); return; }
-  modal(`<h3 style="margin-top:0">${EDIT_DOC ? 'Update ' + esc(EDIT_DOC) + ' (same number)' : records() ? 'Generate ' + esc(B.nextNo) : 'Make ' + esc(invType().Name)}?</h3>
+  modal(`<h3 style="margin-top:0">${EDIT_DOC ? 'Update ' + esc(EDIT_DOC) + ' (same number)' : records() ? 'Generate ' + esc(curNo()) + (RESV_NO ? ' (reserved number – fills its row)' : '') : 'Make ' + esc(invType().Name)}?</h3>
     <p>${esc(kind().Label)}: <b>${esc(party().Name)}</b><br>
     Order ${esc(d.poLabel)} · ${d.totals.packages} packages (${esc(d.pkgNos)})<br>
     ${d.totals.sets} complete cages · net ${d.totals.net} kg · gross ${d.totals.gross} kg<br>
@@ -1130,7 +1178,7 @@ async function doGenerate() {
     exportNote: $('fNote').value, dnNote: $('fDnNote').value, lpDest: $('fLpDest').value.trim(), lpType: $('fLpType').value.trim(), lpGoods: $('fLpGoods').value.trim(),
     terms: $('fTerms').value, freight: $('fFreight').value, packing: $('fPacking').value,
     packages: P.pkgs.map(p => ({ carrier: p.carrier, no: p.no, qty: p.qty, net: pkgNet(p), tare: tare(p) })),
-    sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, editDoc: EDIT_DOC, invType: invType().Name, value: d.raw.value,
+    sources: P.srcs.filter(x => Number(x.kg) > 0), valueOverride: $('fOverride').value, reqId: REQ_ID, editDoc: EDIT_DOC, useNo: EDIT_DOC ? '' : RESV_NO, invType: invType().Name, value: d.raw.value,
     sets: d.raw.sets, parts: d.raw.parts, netKg: d.raw.net, grossKg: d.raw.gross
   };
   try {
@@ -1155,7 +1203,7 @@ async function doGenerate() {
         <button class="btn sec" onclick="printHtml(GEN_PARTS[${i}].page)">Print</button>
         ${p.url ? `<a class="btn sec" style="text-decoration:none" href="${esc(p.url)}" target="_blank">Open in Drive</a>` : ''}</div>`).join('')
       + (GEN_BES.length ? `<div class="row" style="gap:6px;margin:4px 0"><b style="min-width:110px">B/E copy</b><button class="btn" onclick="openBePage1(GEN_BES, GEN_NO)">🖨 Open page 1 to print</button><span class="muted">${esc(GEN_BES.join(', '))} · from My Cloud</span></div>` : '');
-    REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none'; endEdit(); loadRecent();
+    REQ_ID = ''; LS.del('wkmDraft'); $('draftBar').style.display = 'none'; endEdit(); clearResv(); loadRecent(); loadReserved();
     await reboot();
     P.pkgs = []; P.srcs = []; $('fOverride').value = ''; drawPkgs(); drawSources(); suggestStart(); refresh();
   } catch (e) {
