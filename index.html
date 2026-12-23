@@ -136,7 +136,7 @@ td.num,th.num{text-align:right}
     <div class="sub">Loading permission</div>
     <div class="grid">
       <div><label>Destination <span class="req">must fill</span></label><input id="fLpDest" placeholder="e.g. UMM AL QUWAIN" oninput="refresh()"></div>
-      <div><label>Customs type <span class="muted">(IMPORT = into UAE · EXPORT = out of UAE)</span></label><input id="fLpType" list="lpTypes" value="IMPORT" oninput="refresh()"><datalist id="lpTypes"><option>IMPORT</option><option>EXPORT</option><option>TEMPORARY EXIT</option><option>RETURN</option></datalist></div>
+      <div><label>Customs type</label><select id="fLpType" onchange="refresh()"><option value="IMPORT">IMPORT – into UAE (production cost + 5% duty)</option><option value="EXPORT">EXPORT – out of UAE (CIF value, no duty)</option><option value="TEMPORARY EXIT">TEMPORARY EXIT – into UAE</option><option value="RETURN">RETURN – into UAE</option></select></div>
       <div><label>Goods <span class="muted" id="lpGoodsSrc">(from order)</span></label><input id="fLpGoods" value="AIR FILTER CAGE" oninput="LP_GOODS_MANUAL=true;$('lpGoodsSrc').textContent='(typed)';refresh()"></div>
     </div>
     <details class="more"><summary id="moreSum">More details</summary>
@@ -524,7 +524,7 @@ function onParty() {
   const p = party();
   const last = (RECENT && RECENT.app || []).find(r => r.party === p.Name && r.payload && r.payload.lpDest);
   $('fLpDest').value = last ? last.payload.lpDest : '';
-  if (last && last.payload.lpType) $('fLpType').value = last.payload.lpType;
+  if (last && last.payload.lpType) setVal('fLpType', last.payload.lpType);
   $('fNote').value = p['Export Goods note'] || p.Name || '';
   if ($('fKind').value === 'CUSTOMER' && p.Name) $('fNote').value += ' - __ LOT';
   refresh();
