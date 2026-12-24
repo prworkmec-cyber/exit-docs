@@ -802,11 +802,13 @@ function buildData(docNo, isTest) {
   const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
 
   const dnRows = [], plRows = [];
+  const soldTo = $('fKind').value === 'CUSTOMER' ? String(pr['Sold to'] || '').trim() : '';
   P.pkgs.forEach((p, k) => {
     let first = true;
     its.forEach((it, i) => {
       const q = Number(p.qty[i]) || 0; if (!q) return;
-      dnRows.push({ pkg: first ? String(k + 1) : '', dims: first ? dims(p) : '', unit: "No's", qty: q, desc: it.desc.split('\n')[0],
+      dnRows.push({ pkg: first ? (soldTo ? pad2(k + 1) : String(k + 1)) : '', dims: first ? dims(p) : '', unit: "No's", qty: q,
+        desc: soldTo ? it.desc.split('\n')[0].replace(/UPPER PART/i, 'TOP PART') : it.desc.split('\n')[0],
         net: first ? f2(pkgNet(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
       plRows.push({ pkg: first ? pad2(k + 1) : '', carrier: first ? p.carrier : '', no: first ? p.no : '', dims: first ? dims(p) : '', unit: "No's", desc: it.desc.split('\n')[0],
         item: it.part || it.code, qty: q, net: first ? f2(pkgNet(p)) : '', tare: first ? f2(tare(p)) : '', gross: first ? f2(pkgNet(p) + tare(p)) : '' });
@@ -842,8 +844,11 @@ function buildData(docNo, isTest) {
     plFill1: r2(Math.max(2, 92 - 6 - plRows.length * 4)),
     plFill2: r2(Math.max(2, 128 - 6 - plRows.length * 4 - Math.max(2, 92 - 6 - plRows.length * 4) - 11)),
     poRef: 'PO ' + (o.po || ''), poDate: fmtD(pr['PO date']), ocDate: fmtD(pr['OC date']),
-    dnFill1: r2(Math.max(2, 100 - 7 - dnRows.length * 3.7)),
-    dnFill2: r2(Math.max(2, 136 - 7 - dnRows.length * 3.7 - Math.max(2, 100 - 7 - dnRows.length * 3.7) - 7.4)),
+    dnFill1: soldTo ? 1 : r2(Math.max(2, 100 - 7 - dnRows.length * 3.7)),
+    dnFill2: soldTo ? r2(Math.max(2, 129 - 1 - 7.4 - 4 - 7 - 5 * 4.2 - dnRows.length * 3.7)) : r2(Math.max(2, 136 - 7 - dnRows.length * 3.7 - Math.max(2, 100 - 7 - dnRows.length * 3.7) - 7.4)),
+    dnGoods: $('fLpGoods').value.trim() || 'AIR FILTER CAGE',
+    dnPkgs: soldTo ? pad2(P.pkgs.length) : P.pkgs.length, dnQty: soldTo ? f0(parts) : parts,
+    dnFinalGoods: String(pr['Final goods'] || '').trim(), dnFinalDest: String(pr['Final destination'] || '').trim(),
     dateLong: pad2(d.getDate()) + '-' + mon + '-' + d.getFullYear(),
     lpRef: pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(), lpCode: S.IMPORT_CODE || 'W0469', lpPoint: S.LOADING_POINT || 'Warehouse Number 1J-08/3',
     lpType: ($('fLpType').value || '').trim().toUpperCase(), lpDest: ($('fLpDest').value || '').trim().toUpperCase(),
@@ -1143,7 +1148,23 @@ function tplFix(name, t) {
   t = t.replace(/(<td rowspan="7" class="c" style=")([^"]*)(">)\{\{party\.Name\}\}\s*\{\{party\.Address\}\}(<\/td>)/,
     '$1$2{{#dnSold}};padding:0;vertical-align:top{{/dnSold}}$3{{#dnSold}}<div style="font-weight:normal;padding:1.2mm 3px;border-bottom:0.75pt solid #000">GOODS SOLD TO: {{dnSold}}</div>'
     + '<div style="font-weight:normal;padding:5mm 3px 0">DELIVERY TO:\n{{party.Name}}\n{{dnDelAddr}}</div>{{/dnSold}}{{^dnSold}}{{party.Name}}\n{{party.Address}}{{/dnSold}}$4');
-  t = t.replace(/(<td colspan="2" class="v">)\{\{packing\}\}(<\/td>)/, '$1{{packing}}{{#dnLot}} {{dnLot}}{{/dnLot}}$2');
+  t = t.replace(/(<td colspan="2" class="v">)\{\{packing\}\}(<\/td>)/, '$1{{packing}}{{#dnLot}}{{#dnSold}} -{{/dnSold}} {{dnLot}}{{/dnLot}}$2');
+  t = t.replace('<td class="g c lb">Packed closed</td>', '<td class="g c lb">{{#dnSold}}Dimensions{{/dnSold}}{{^dnSold}}Packed closed{{/dnSold}}</td>');
+  t = t.replace('<tr><td style="height:7mm"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>',
+    '<tr><td style="height:7mm"></td><td></td><td></td><td></td><td class="c" style="vertical-align:top;padding-top:1mm">{{#dnSold}}<u>{{dnGoods}}</u>{{/dnSold}}</td><td></td><td></td></tr>');
+  t = t.replace('{{totals.packages}}', '{{dnPkgs}}').replace('{{totals.qty}}', '{{dnQty}}');
+  const info = (l, v) => `<tr><td></td><td></td><td></td><td></td><td class="d" style="font-weight:bold;font-size:8pt;height:4.2mm">${l}: ${v}</td><td></td><td></td></tr>`;
+  t = t.replace(/(<td class="d" style="font-weight:bold;font-size:8pt">\{\{dnNote\}\}<\/td><td><\/td><td><\/td><\/tr>)/,
+    '$1{{#dnSold}}<tr><td style="height:7mm"></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>'
+    + info('Tariff Hs code', '{{hsCode}}') + info('Country of Origin', 'U.A.E - Free Zone')
+    + '{{#dnFinalGoods}}' + info('Final Goods Description', '{{dnFinalGoods}}') + '{{/dnFinalGoods}}'
+    + '{{#dnFinalDest}}' + info('Final Destination', '{{dnFinalDest}}') + '{{/dnFinalDest}}{{/dnSold}}');
+  t = t.replace('<td class="g"></td><td style="border-bottom:0"></td><td class="g c">Total Net weight</td><td class="g c">Total Gross weight</td>',
+    '<td class="g c" style="font-size:9pt">{{#dnSold}}Total Cages{{/dnSold}}</td><td style="border-bottom:0"></td><td class="g c">{{#dnSold}}Net weight{{/dnSold}}{{^dnSold}}Total Net weight{{/dnSold}}</td><td class="g c">{{#dnSold}}Gross weight{{/dnSold}}{{^dnSold}}Total Gross weight{{/dnSold}}</td>');
+  t = t.replace('<div class="c" style="font-size:8pt;margin-top:4mm">The above materials',
+    '{{#dnSold}}<div style="border:0.75pt solid #000;margin-top:4mm;padding:1mm 0">{{/dnSold}}<div class="c" style="font-size:8pt;{{^dnSold}}margin-top:4mm{{/dnSold}}">The above materials');
+  t = t.replace('<div class="c" style="font-size:9pt;font-weight:bold">Thank you for your business.</div>',
+    '<div class="c" style="font-size:9pt;font-weight:bold">Thank you for your business.</div>{{#dnSold}}</div>{{/dnSold}}');
   return t.replace(/<td style="height:5\.5mm;border-top:0"><\/td><td style="border-top:0"><\/td>/,
     '<td style="height:5.5mm;border-top:0;text-align:center;font-size:9pt">{{dnRefL}}</td><td style="border-top:0;text-align:center;font-size:9pt">{{dnRefR}}</td>');
 }
