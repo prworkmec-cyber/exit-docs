@@ -858,6 +858,8 @@ function buildData(docNo, isTest) {
     dnRefL: $('fKind').value === 'CUSTOMER' ? (pr['Project title'] || o.project || pr['PO label'] || o.po || '') : '',
     dnRefR: $('fKind').value === 'CUSTOMER' && pr['Our ref'] ? 'OUR REFERENCE: ' + pr['Our ref'] : '',
     dnLot: $('fKind').value === 'CUSTOMER' ? lotOf($('fNote').value) : '',
+    dnSold: $('fKind').value === 'CUSTOMER' ? String(pr['Sold to'] || '').trim() : '',
+    dnDelAddr: String(pa['Delivery address'] || pa.Address || '').trim(),
     items: its.map((it, i) => ({ code: it.code, desc: it.desc, part: it.part, kg: it.kg, qty: totalsQty[i] })),
     dnRows, plRows, invLines, pkgNosLabel, pkgNos,
     pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
@@ -1136,6 +1138,11 @@ function syncLot() {
 }
 function tplFix(name, t) {
   if (name !== 'Delivery Note') return t;
+  t = t.replace('<td class="g lb">Consignee name goods deliver to:</td>',
+    '<td class="g lb">{{#dnSold}}CLIENT, CONSIGEE AND DESTINATION OF THE GOODS:{{/dnSold}}{{^dnSold}}Consignee name goods deliver to:{{/dnSold}}</td>');
+  t = t.replace(/(<td rowspan="7" class="c" style=")([^"]*)(">)\{\{party\.Name\}\}\s*\{\{party\.Address\}\}(<\/td>)/,
+    '$1$2{{#dnSold}};padding:0;vertical-align:top{{/dnSold}}$3{{#dnSold}}<div style="font-weight:normal;padding:1.2mm 3px;border-bottom:0.75pt solid #000">GOODS SOLD TO: {{dnSold}}</div>'
+    + '<div style="font-weight:normal;padding:5mm 3px 0">DELIVERY TO:\n{{party.Name}}\n{{dnDelAddr}}</div>{{/dnSold}}{{^dnSold}}{{party.Name}}\n{{party.Address}}{{/dnSold}}$4');
   t = t.replace(/(<td colspan="2" class="v">)\{\{packing\}\}(<\/td>)/, '$1{{packing}}{{#dnLot}} {{dnLot}}{{/dnLot}}$2');
   return t.replace(/<td style="height:5\.5mm;border-top:0"><\/td><td style="border-top:0"><\/td>/,
     '<td style="height:5.5mm;border-top:0;text-align:center;font-size:9pt">{{dnRefL}}</td><td style="border-top:0;text-align:center;font-size:9pt">{{dnRefR}}</td>');
