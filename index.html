@@ -113,8 +113,23 @@ td.num,th.num{text-align:right}
   <div id="editBar" class="draft" style="display:none;background:#e3f2fd;border-color:#90caf9"></div>
   <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
   <div class="card" id="recentCard">
-    <div class="row"><h3 style="margin:0">Start quickly – copy a previous exit</h3><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
+    <div class="row"><h3 style="margin:0">Start quickly – copy a previous exit</h3><span style="flex:1"></span><button class="btn sec" onclick="openCombLp()">📄 One loading permission for several exits</button>&nbsp; <button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
     <div id="recent" class="scroll"><p class="muted">Loading…</p></div>
+    <div id="combLp" style="display:none;margin-top:12px;border-top:1px solid #e3e8e4;padding-top:10px">
+      <div class="row" style="align-items:center"><b style="color:#1b5e20">One loading permission for several exits</b><span style="flex:1"></span><button class="link" onclick="$('combLp').style.display='none'">close</button></div>
+      <p class="muted" style="margin:4px 0 6px">Tick the exits leaving together. The letter lists each one (packages, net, gross) with the total, as proof that separate shipments share one permission. Change a number in the table if needed.</p>
+      <div class="scroll"><table class="t"><thead><tr><th></th><th>Invoice</th><th>Date</th><th>To</th><th class="cc">Packages</th><th class="cc">Net kg</th><th class="cc">Gross kg</th></tr></thead><tbody id="combRows"></tbody></table></div>
+      <div class="grid" style="margin-top:8px">
+        <div><label>Date</label><input type="date" id="cbDate" oninput="combPreview()"></div>
+        <div><label>Customs type</label><select id="cbType" onchange="combPreview()"><option value="IMPORT">IMPORT – into UAE</option><option value="EXPORT">EXPORT – out of UAE</option><option value="TEMPORARY EXIT">TEMPORARY EXIT</option><option value="RETURN">RETURN</option></select></div>
+        <div><label>Consignee</label><input id="cbCons" oninput="combPreview()"></div>
+        <div><label>Destination</label><input id="cbDest" oninput="combPreview()"></div>
+        <div><label>Goods</label><input id="cbGoods" oninput="combPreview()"></div>
+        <div><label>Total</label><div id="cbTot" style="padding:8px 0;font-weight:bold"></div></div>
+      </div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn" onclick="combPrint()">Print</button><button class="btn sec" onclick="combDownload()">⬇ Download PDF</button><span id="cbMsg" class="muted"></span></div>
+      <iframe id="cbPrev" style="width:100%;height:620px;border:1px solid #c4cfc7;border-radius:6px;margin-top:8px;background:#fff"></iframe>
+    </div>
   </div>
 
   <div class="card">
@@ -1069,9 +1084,10 @@ function putPos(name, pos) {
   clearTimeout(POS_T);
   POS_T = setTimeout(() => call('savePos', name, json, PIN).then(() => toast('Stamp / signature position saved for ' + name)).catch(e => toast(e.message || e, 6000)), 700);
 }
+let OV_SHIFT = 0; // mm: the combined loading permission moves stamp + signature down below its taller table
 function overlays(name) {
   const pos = getPos(name); let h = '';
-  const im = (k, src) => `<img class="mv" data-k="${k}" src="${src}" style="position:absolute;left:${pos[k].x}mm;top:${pos[k].y}mm;width:${pos[k].w}mm;z-index:5;touch-action:none">`;
+  const im = (k, src) => `<img class="mv" data-k="${k}" src="${src}" style="position:absolute;left:${pos[k].x}mm;top:${pos[k].y + OV_SHIFT}mm;width:${pos[k].w}mm;z-index:5;touch-action:none">`;
   if (pos.stamp.on && IMG.stamp) h += im('stamp', IMG.stamp);
   if (pos.sign.on && IMG.sigs[PIN]) h += im('sign', IMG.sigs[PIN]);
   return h;
@@ -1131,12 +1147,12 @@ function printHtml(html) {
 }
 function loadLib(u) { return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = () => no(new Error('could not load ' + u)); document.head.appendChild(sc); }); }
 /** The PDF is drawn in the browser so it looks exactly like the screen (stamp positions, fonts, boxes). */
-async function pdfData(docNo, isTest, names) {
+async function pdfData(docNo, isTest, names, dGiven) {
   if (!window.html2canvas) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
   if (!window.jspdf) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:-3000px;top:0;width:210mm;background:#fff;font-size:initial;color:#000';
-  const d = buildData(docNo, isTest);
+  const d = dGiven || buildData(docNo, isTest);
   box.innerHTML = (names || DOC_NAMES).map(n => pageHtml(n, d)).join('');
   document.body.appendChild(box);
   try {
@@ -1414,6 +1430,86 @@ async function saveHist() {
     $('histMsg').textContent = r.saved + ' lines saved · balances updated';
   } catch (e) { $('histMsg').textContent = 'Not saved: ' + (e.message || e); }
 }
+
+/* ---- one loading permission for several exits leaving the same day ---- */
+function combList() { return (RECENT && RECENT.app || []).filter(r => r.mode === B.mode && r.payload); }
+function openCombLp() {
+  $('combLp').style.display = ''; $('cbDate').value = B.today;
+  const rows = combList();
+  const inp = (i, k, v) => `<input type="number" step="0.01" class="cbV" data-i="${i}" data-k="${k}" value="${v == null ? '' : r2(Number(v) || 0)}" style="width:100px;text-align:center" oninput="combFill()">`;
+  $('combRows').innerHTML = rows.map((r, i) => { const p = r.payload; return `<tr><td class="cc"><input type="checkbox" class="cbTick" data-i="${i}" ${shortDate(r.date) === shortDate(B.today) ? 'checked' : ''} onchange="combFill()"></td>
+    <td><b>${esc(r.no)}</b></td><td>${esc(shortDate(r.date))}</td><td>${esc(r.party)}</td><td class="cc">${inp(i, 'pk', (p.packages || []).length)}</td><td class="cc">${inp(i, 'net', p.netKg)}</td><td class="cc">${inp(i, 'gross', p.grossKg)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No exits made in the app yet</td></tr>';
+  combFill(); $('combLp').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function combPicked() { const rows = combList(); return [...document.querySelectorAll('.cbTick')].filter(c => c.checked).map(c => rows[+c.dataset.i]); }
+/** the ticked exits with the numbers shown in the table (may be corrected by hand) */
+function combLines() {
+  const rows = combList(), v = (i, k) => Number((document.querySelector(`.cbV[data-i="${i}"][data-k="${k}"]`) || {}).value) || 0;
+  return [...document.querySelectorAll('.cbTick')].filter(c => c.checked).map(c => { const i = +c.dataset.i, r = rows[i]; return { no: r.no, party: r.party, pk: v(i, 'pk'), net: v(i, 'net'), gross: v(i, 'gross') }; });
+}
+function combFill() {
+  const sel = combPicked(), uniq = a => [...new Set(a.filter(Boolean))];
+  $('cbCons').value = uniq(sel.map(r => r.party)).join(' / ');
+  $('cbDest').value = uniq(sel.map(r => r.payload.lpDest)).join(' / ');
+  $('cbGoods').value = uniq(sel.map(r => r.payload.lpGoods || 'AIR FILTER CAGE')).join(' & ') || 'AIR FILTER CAGE';
+  const t = sel.map(r => r.payload.lpType).find(Boolean); if (t) setVal('cbType', t);
+  const L = combLines(), tot = k => r2(L.reduce((a, l) => a + l[k], 0));
+  $('cbTot').textContent = L.length ? tot('pk') + ' packages · net ' + f2(tot('net')) + ' kg · gross ' + f2(tot('gross')) + ' kg' : '–';
+  combPreview();
+}
+function combData() {
+  const S = B.settings, d = new Date(($('cbDate').value || B.today) + 'T00:00:00'), L = combLines(), tot = k => r2(L.reduce((a, l) => a + l[k], 0));
+  return { isTest: B.mode === 'TEST', img: { logo: IMG.logo, stamp: IMG.stamp, sign: IMG.sigs[PIN] || '' }, madeBy: PIN,
+    lpTitle: S.SIGNER_TITLE || 'Logistic Manager', lpCode: S.IMPORT_CODE || 'W0469', lpPoint: S.LOADING_POINT || 'Warehouse Number 1J-08/3',
+    lpRef: pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear(), lpType: $('cbType').value,
+    lpDest: $('cbDest').value.trim().toUpperCase(), party: { Name: $('cbCons').value.trim() },
+    lpGoodsName: ($('cbGoods').value || 'AIR FILTER CAGE').trim().toUpperCase(), lpGoods: tot('pk') + ' PKGS ' + ($('cbGoods').value || 'AIR FILTER CAGE').trim().toUpperCase(),
+    lpNet: String(tot('net')), lpGross: String(tot('gross')),
+    lpBreak: L.map(l => ({ no: l.no, party: l.party, pk: l.pk, net: f2(l.net), gross: f2(l.gross) })), lpPkT: tot('pk'), lpNetT: f2(tot('net')), lpGrossT: f2(tot('gross')) };
+}
+/** the combined letter uses the same Loading Permission layout, plus a gross weight line and the document numbers */
+function combTpl() {
+  let t = B.templates['Loading Permission'] || '';
+  const cell = 'border:1px solid #000;padding:1.2mm 2mm;text-align:center';
+  const table = '<p><b class="bg">Goods Detail:</b> {{lpGoodsName}}</p>'
+    + '<table style="border-collapse:collapse;margin:2mm 0 2mm;font-size:9.5pt;width:159mm"><tr>'
+    + ['Document No', 'Consignee', 'Packages', 'Net Weight', 'Gross Weight'].map(h => `<th style="${cell};background:none">${h}</th>`).join('') + '</tr>'
+    + `{{#lpBreak}}<tr><td style="${cell}">{{no}}</td><td style="${cell};text-align:left">{{party}}</td><td style="${cell}">{{pk}} PKGS</td><td style="${cell}">{{net}} Kgs</td><td style="${cell}">{{gross}} Kgs</td></tr>{{/lpBreak}}`
+    + `<tr><td style="${cell};text-align:right" colspan="2"><b>Total</b></td><td style="${cell}"><b>{{lpPkT}} PKGS</b></td><td style="${cell}"><b>{{lpNetT}} Kgs</b></td><td style="${cell}"><b>{{lpGrossT}} Kgs</b></td></tr></table>`;
+  // swap "Goods Detail … Net Weight (… Gross Weight)" for the breakdown table
+  t = t.replace(/<p><b class="bg">Goods Detail:<\/b>[\s\S]*?Net Weight:<\/b> \{\{lpNet\}\}\/Kgs<\/p>(\s*\{\{#lpGross\}\}[\s\S]*?\{\{\/lpGross\}\})?/, table);
+  t = t.replace(/\{\{#lpRefs\}\}[\s\S]*?\{\{\/lpRefs\}\}/, '');
+  // the table makes the letter taller: tighten the gaps at the top so the names stay above the stamp (same stamp place as a single letter)
+  t = t.replace('margin-top:9mm">Subject', 'margin-top:4mm">Subject').replace('margin-top:9.5mm;text-align:justify', 'margin-top:4mm;text-align:justify');
+  t = t.replace(/<div style="height:13mm"><\/div>(\s*<p class="f"><b>Authorized Signature)/, '<div style="height:3mm"></div>$1');
+  return t;
+}
+function combHtml() {
+  const keep = B.templates['Loading Permission']; B.templates['Loading Permission'] = combTpl(); OV_SHIFT = combShift();
+  try { return '<html><head>' + PAGE_CSS + '</head><body>' + pageHtml('Loading Permission', combData()) + '</body></html>'; }
+  finally { B.templates['Loading Permission'] = keep; OV_SHIFT = 0; }
+}
+function combPreview() {
+  const n = combPicked().length;
+  $('cbMsg').textContent = n ? n + ' exit' + (n > 1 ? 's' : '') + ' on one letter' : 'Tick at least one exit';
+  $('cbPrev').srcdoc = combHtml();
+}
+function combPrint() { if (!combPicked().length) return toast('Tick the exits first'); printHtml(combHtml()); }
+async function combDownload() {
+  if (!combPicked().length) return toast('Tick the exits first');
+  $('cbMsg').textContent = 'Making PDF…';
+  const keep = B.templates['Loading Permission']; B.templates['Loading Permission'] = combTpl(); OV_SHIFT = combShift();
+  try {
+    const uri = await pdfData(null, false, ['Loading Permission'], combData());
+    const bin = atob(uri.slice(uri.indexOf('base64,') + 7)), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' }));
+    a.download = 'Loading Permission ' + combPicked().map(r => r.no.slice(0, 4)).join('+') + '.pdf'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    $('cbMsg').textContent = 'Downloaded';
+  } catch (e) { $('cbMsg').textContent = 'PDF failed: ' + (e.message || e); }
+  finally { B.templates['Loading Permission'] = keep; OV_SHIFT = 0; }
+}
+/** extra rows of the breakdown push the names down ~6.5 mm each (2 rows fit where the single letter's lines were) */
+function combShift() { return Math.max(0, combLines().length - 2) * 8 + 3; }
 
 async function loadLog() {
   $('logBody').innerHTML = '<tr><td colspan="12">Loading…</td></tr>';
