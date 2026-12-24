@@ -146,6 +146,7 @@ td.num,th.num{text-align:right}
       <div><label>Exit type <button class="link" onclick="newType()">+ new</button></label><select id="fKind" onchange="onKind()"></select></div>
       <div><label>Party <button class="link" onclick="newParty()">+ new</button></label><select id="fParty" onchange="onParty()"></select></div>
       <div><label>Date</label><input id="fDate" type="date" onchange="refresh()"></div>
+      <div id="lotBox" style="display:none"><label>Lot <span class="req">customer delivery</span></label><input id="fLot" placeholder="e.g. 7TH" oninput="setLot()"></div>
     </div>
     <div id="orderInfo" class="muted" style="margin-top:6px"></div>
     <div class="sub">Loading permission</div>
@@ -544,6 +545,7 @@ function onParty() {
   if (last && last.payload.lpType) setVal('fLpType', last.payload.lpType);
   $('fNote').value = p['Export Goods note'] || p.Name || '';
   if ($('fKind').value === 'CUSTOMER' && p.Name) $('fNote').value += ' - __ LOT';
+  $('fLot').value = '';
   refresh();
 }
 
@@ -853,6 +855,9 @@ function buildData(docNo, isTest) {
     projectTitle: pr['Project title'] || o.project, ourRef: pr['Our ref'] || '', poLabel: pr['PO label'] || o.po,
     hsCode: pr['HS code'] || '', goodsShort: pr['Goods short'] || '', origin: S.ORIGIN, warehouse: S.WAREHOUSE,
     footerAddress: S.FOOTER_ADDRESS, footerContact: S.FOOTER_CONTACT, dnNote: $('fDnNote').value,
+    dnRefL: $('fKind').value === 'CUSTOMER' ? (pr['Project title'] || o.project || pr['PO label'] || o.po || '') : '',
+    dnRefR: $('fKind').value === 'CUSTOMER' && pr['Our ref'] ? 'OUR REFERENCE: ' + pr['Our ref'] : '',
+    dnLot: $('fKind').value === 'CUSTOMER' ? lotOf($('fNote').value) : '',
     items: its.map((it, i) => ({ code: it.code, desc: it.desc, part: it.part, kg: it.kg, qty: totalsQty[i] })),
     dnRows, plRows, invLines, pkgNosLabel, pkgNos,
     pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
@@ -959,7 +964,7 @@ function pickResv() {
     if (pp.Type && $('fKind').value !== String(pp.Type).toUpperCase() && [...$('fKind').options].some(o => o.value === String(pp.Type).toUpperCase())) { $('fKind').value = String(pp.Type).toUpperCase(); onKind(); }
     if ($('fParty').value !== pp.Name) { $('fParty').value = pp.Name; onParty(); }
   }
-  if (r.note) $('fNote').value = r.note;
+  if (r.note) { $('fNote').value = r.note; $('fLot').value = ''; }
   $('nextNo').textContent = r.docNo + ' (reserved)';
   $('resvInfo').innerHTML = `Row ${r.row} of Export Goods · ${esc(r.goods)}${r.remark ? ' · ' + esc(r.remark) : ''}${oi < 0 && r.po ? ' · <b style="color:#b26a00">order "' + esc(r.po) + '" not found – pick it</b>' : ''}`;
   refresh();
@@ -1030,6 +1035,7 @@ let _rt;
 function refresh() { clearTimeout(_rt); _rt = setTimeout(_refresh, 150); }
 function _refresh() {
   if (!B) return;
+  syncLot();
   const val = valuation();
   val.lines.forEach((l, k) => { if ($('rt' + k)) {
     $('rt' + k).textContent = l.s.be ? beRate(l.s).toFixed(4) : f2(prodRate()) + '/kg';
@@ -1109,9 +1115,34 @@ function overlays(name) {
   if (pos.sign.on && IMG.sigs[PIN]) h += im('sign', IMG.sigs[PIN]);
   return h;
 }
+function lotOf(note) {
+  const segs = String(note || '').split(' - ');
+  const last = segs.length > 1 ? segs[segs.length - 1].trim() : '';
+  return /LOT/i.test(last) && !/__/.test(last) ? last.toUpperCase() : '';
+}
+function setLot() {
+  const segs = String($('fNote').value || '').split(' - ');
+  const base = segs.length > 1 && /LOT/i.test(segs[segs.length - 1]) ? segs.slice(0, -1).join(' - ') : $('fNote').value;
+  let l = $('fLot').value.trim().toUpperCase();
+  if (l && !/LOT/.test(l)) l += ' LOT';
+  $('fNote').value = base + ' - ' + (l || '__ LOT');
+  refresh();
+}
+function syncLot() {
+  const cust = $('fKind').value === 'CUSTOMER';
+  $('lotBox').style.display = cust ? '' : 'none';
+  if (cust && document.activeElement !== $('fLot') && !$('fLot').value.trim()) $('fLot').value = lotOf($('fNote').value).replace(/\s*LOT$/, '');
+  if (!cust) $('fLot').value = '';
+}
+function tplFix(name, t) {
+  if (name !== 'Delivery Note') return t;
+  t = t.replace(/(<td colspan="2" class="v">)\{\{packing\}\}(<\/td>)/, '$1{{packing}}{{#dnLot}} {{dnLot}}{{/dnLot}}$2');
+  return t.replace(/<td style="height:5\.5mm;border-top:0"><\/td><td style="border-top:0"><\/td>/,
+    '<td style="height:5.5mm;border-top:0;text-align:center;font-size:9pt">{{dnRefL}}</td><td style="border-top:0;text-align:center;font-size:9pt">{{dnRefR}}</td>');
+}
 function pageHtml(name, d) {
   return `<div class="pg" data-doc="${esc(name)}" style="position:relative;width:210mm;height:297mm;box-sizing:border-box;padding:10mm;overflow:hidden;background:#fff">`
-    + render(B.templates[name] || '', d) + overlays(name) + '</div>';
+    + render(tplFix(name, B.templates[name] || ''), d) + overlays(name) + '</div>';
 }
 function setOn(k, on) { const pos = getPos(CUR_DOC); pos[k].on = !!on; putPos(CUR_DOC, pos); showDoc(CUR_DOC); }
 function showDoc(name) {
@@ -1192,6 +1223,7 @@ function problems() {
   if (!o.profile) e.push('Order has no profile');
   if (!P.pkgs.length) e.push('No packages');
   if (!party().Name) e.push('No party chosen');
+  if ($('fKind').value === 'CUSTOMER' && !lotOf($('fNote').value)) e.push('Type the lot (section 1)');
   if (document.querySelector('input[name=numMode][value=res]')?.checked && !RESV_NO) e.push('Pick the reserved number (section 1)');
   if (!$('fLpDest').value.trim()) e.push('Type the destination (loading permission)');
   if (!$('fLpType').value.trim()) e.push('Type the document type (loading permission)');
