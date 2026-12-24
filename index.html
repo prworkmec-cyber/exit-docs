@@ -533,6 +533,7 @@ function fillParties(sel) {
 }
 function onKind() {
   fillParties();
+  if (typeof P !== 'undefined' && P.pkgs) checkPkgs();
   $('fDnNote').value = kind()['Delivery note line'] || '';
   onParty();
 }
@@ -601,15 +602,30 @@ function drawTotalsOnly(k) {
   $('gr' + k).textContent = f0(pkgNet(p) + tare(p));
   drawFoot();
 }
+function pkgHist(key) {
+  const h = B.usedPkgs[key];
+  if (!h) return [];
+  return (Array.isArray(h) ? h : [{doc: h}]).filter(e => e.doc !== EDIT_DOC);
+}
 function checkPkgs() {
-  const w = [], seen = {};
+  const w = [], ok = [], seen = {};
+  const kind = $('fKind').value;
   P.pkgs.forEach(p => {
-    const key = p.carrier.charAt(0) + p.no;
-    if (B.usedPkgs[key] && B.usedPkgs[key] !== EDIT_DOC) w.push(`${p.carrier} ${p.no} is already on ${B.usedPkgs[key]}`);
-    if (seen[key]) w.push(`${p.carrier} ${p.no} appears twice`);
+    const key = p.carrier.charAt(0) + p.no, nm = `${p.carrier} ${p.no}`;
+    const h = pkgHist(key);
+    if (h.length) {
+      const last = h[h.length - 1];
+      const where = h.map(e => `${e.doc}${e.party ? ' → ' + e.party : ''}${e.date ? ' (' + e.date + ')' : ''}`).join(', ');
+      const toCust = h.filter(e => e.kind === 'CUSTOMER');
+      if (kind === 'CUSTOMER' && !toCust.length && last.kind === 'COATER') ok.push(`${nm} went to coating on ${where} – now to final customer`);
+      else if (toCust.length) w.push(`${nm} was already delivered to the final customer on ${where}`);
+      else w.push(`${nm} is already on ${where}`);
+    }
+    if (seen[key]) w.push(`${nm} appears twice`);
     seen[key] = 1;
   });
-  $('pkgWarn').innerHTML = w.map(esc).join('<br>');
+  $('pkgWarn').innerHTML = w.map(x => '⚠ ' + esc(x)).join('<br>') +
+    (ok.length ? (w.length ? '<br>' : '') + ok.map(x => `<span style="color:#1b7a3a">✓ ${esc(x)}</span>`).join('<br>') : '');
 }
 
 // ---------------------------------------------------------------- sources (B/E)
