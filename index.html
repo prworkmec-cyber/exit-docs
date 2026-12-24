@@ -113,7 +113,7 @@ td.num,th.num{text-align:right}
   <div id="editBar" class="draft" style="display:none;background:#e3f2fd;border-color:#90caf9"></div>
   <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
   <div class="card" id="recentCard">
-    <div class="row"><h3 style="margin:0">Start quickly – copy a previous exit</h3><span style="flex:1"></span><button class="btn sec" onclick="openCombLp()">📄 One loading permission for several exits</button>&nbsp; <button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0">Start quickly – copy a previous exit</h3><button class="btn" onclick="openCombLp()">📄 One loading permission for several exits</button><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
     <div id="recent" class="scroll"><p class="muted">Loading…</p></div>
     <div id="combLp" style="display:none;margin-top:12px;border-top:1px solid #e3e8e4;padding-top:10px">
       <div class="row" style="align-items:center"><b style="color:#1b5e20">One loading permission for several exits</b><span style="flex:1"></span><button class="link" onclick="$('combLp').style.display='none'">close</button></div>
@@ -210,6 +210,7 @@ td.num,th.num{text-align:right}
       <button class="btn sec" onclick="showDoc('Delivery Note')">Delivery note</button>
       <button class="btn sec" onclick="showDoc('Loading Permission')">Loading permission</button>
       <span class="sp" style="flex:1"></span>
+      <button class="btn sec" onclick="openCombLp()">📄 Loading permission for several exits</button>
       <button class="btn sec" onclick="openBePage1(usedBes())">🖨 B/E copies (page 1)</button>
       <button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
