@@ -281,7 +281,6 @@ td.num,th.num{text-align:right}
   <div class="card">
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
       <input id="exSearch" placeholder="Search exit no, export dec, party, B/E" style="flex:1;min-width:260px" oninput="drawExList()">
-      <label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="exGap" onchange="drawExList()"> B/E missing only</label>
     </div>
     <div class="scroll" style="max-height:340px;margin-top:8px"><table class="lt"><thead><tr><th>Date</th><th>Exit no</th><th>Export dec</th><th>Party</th><th class="num">Net</th><th class="num">CIF AED</th><th>B/E used</th></tr></thead><tbody id="exListBody"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
     <p class="muted" id="exListNote" style="margin:6px 0 0;font-size:12px"></p>
@@ -1407,12 +1406,14 @@ async function showLedger(be) {
   const tot = rel.reduce((s, r) => s + r.kg, 0), ledBal = isKg ? b.totalKg - tot : 0;
   const lk = (u, t) => u && /^https?:/.test(u) ? `<a class="link" href="${esc(u)}" target="_blank">${esc(t)}</a>` : esc(t);
   const box = (k, v) => `<div class="lbx"><b>${k}</b>${esc(v || '—')}</div>`;
-  let run = b.totalKg || 0;
-  const rows = rel.map(r => { run -= r.kg; return `<tr><td>${esc(shortDate(r.date))}</td><td>${esc(r.docNo)}</td><td>${lk(r.link, r.exBe || '—')}</td><td>${esc(r.party)}</td><td class="num"></td><td class="num">${f0(r.kg)}</td><td class="num">${isKg ? f0(run) : ''}</td></tr>`; }).join('');
   const diff = isKg ? Math.round((ledBal - b.balance) * 100) / 100 : 0;
-  const check = !isKg ? '' : Math.abs(diff) < 0.5
-    ? `<tr class="ltot"><td colspan="4">Total · matches customs balance</td><td class="num">${f0(b.totalKg)}</td><td class="num">${f0(tot)}</td><td class="num" style="color:#1b5e20">${f0(ledBal)} ✓</td></tr>`
-    : `<tr class="ltot"><td colspan="4">Total · customs balance ${f0(b.balance)} · ${diff > 0 ? f0(diff) + ' ' + unit + ' out not recorded here' : f0(-diff) + ' ' + unit + ' more recorded here than customs'}</td><td class="num">${f0(b.totalKg)}</td><td class="num">${f0(tot)}</td><td class="num" style="color:#b23c17">${f0(ledBal)} ⚠</td></tr>`;
+  let run = b.totalKg || 0;
+  const line = (d, no, dec, party, inn, out) => { run += (inn || 0) - (out || 0); return `<tr><td>${d}</td><td>${no}</td><td>${dec}</td><td>${party}</td><td class="num">${inn ? f0(inn) : ''}</td><td class="num">${out ? f0(out) : ''}</td><td class="num">${isKg ? f0(run) : ''}</td></tr>`; };
+  let rows = diff > 0.5 ? line('', 'Earlier exits', '—', '', 0, diff) : '';
+  rows += rel.map(r => line(esc(shortDate(r.date)), esc(r.docNo), lk(r.link, r.exBe || '—'), esc(r.party), 0, r.kg)).join('');
+  if (diff < -0.5) rows += line('', 'Customs adjustment', '—', '', -diff, 0);
+  const outT = tot + (diff > 0.5 ? diff : 0), inT = (b.totalKg || 0) + (diff < -0.5 ? -diff : 0);
+  const check = isKg ? `<tr class="ltot"><td colspan="4">Total</td><td class="num">${f0(inT)}</td><td class="num">${f0(outT)}</td><td class="num" style="color:#1b5e20">${f0(b.balance)}</td></tr>` : '';
   const items = b.lines.length > 1 ? `<table class="lt" style="margin-bottom:10px"><thead><tr><th>Item</th><th>Description</th><th>Code</th><th class="num">Qty</th><th class="num">Balance</th></tr></thead><tbody>
     ${b.lines.map(l => `<tr><td>${esc(l.sr)}</td><td>${esc(String(l.desc).split('\n')[0])}</td><td>${esc(l.code)}</td><td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit) : ''}</td><td class="num">${l.isKg ? f0(l.balance) : ''}</td></tr>`).join('')}</tbody></table>` : '';
   const l0 = b.lines[0] || {};
@@ -1479,12 +1480,12 @@ async function loadExits(force) {
 const exOk = e => !e.exBe || (e.bes.length && Math.abs(e.bes.reduce((s, b) => s + b.kg, 0) - e.net) < 1);
 function drawExList() {
   if (!EXITS) return;
-  const q = $('exSearch').value.trim().toUpperCase(), gap = $('exGap').checked;
+  const q = $('exSearch').value.trim().toUpperCase(), gap = false;
   const rows = EXITS.filter(e => (!gap || (e.exBe && !e.bes.length)) &&
     (!q || [e.docNo, e.exBe, e.party, e.goods, e.bes.map(b => b.be).join(' ')].join(' ').toUpperCase().indexOf(q) > -1));
   $('exListBody').innerHTML = rows.slice(0, 400).map((e, i) => `<tr style="cursor:pointer" onclick="showExit(${EXITS.indexOf(e)})"><td>${esc(e.date)}</td><td><b>${esc(e.docNo || '—')}</b></td><td>${esc(e.exBe || '—')}</td><td>${esc(String(e.party).split('\n')[0])}</td>
     <td class="num">${e.net ? f0(e.net) : ''}</td><td class="num">${e.value ? f0(e.value) : ''}</td>
-    <td>${e.bes.length ? esc(e.bes.map(b => beSuffix(b.be)).join(', ')) + (exOk(e) ? '' : ' <span style="color:#b23c17">⚠</span>') : e.exBe ? '<span style="color:#b23c17">missing</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing found</td></tr>';
+    <td>${esc(e.bes.map(b => beSuffix(b.be)).join(', '))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing found</td></tr>';
   $('exListNote').textContent = rows.length + ' exits';
 }
 function showExit(i) {
@@ -1502,8 +1503,8 @@ function showExit(i) {
     <div class="lg" style="grid-template-columns:1fr">${box('GOODS', String(e.goods).split('\n').filter(x => !/^\d{4}mm|Longitudinal/i.test(x)).join(' · '))}</div>
     <table class="lt"><colgroup><col style="width:24%"><col><col style="width:26%"><col style="width:12%"></colgroup>
     <thead><tr><th>Import B/E</th><th>Goods</th><th>Supplier</th><th class="num">kg</th></tr></thead><tbody>
-    ${rows || `<tr><td colspan="4" class="muted">${e.exBe ? 'No B/E recorded' : 'No customs exit'}</td></tr>`}
-    ${e.bes.length ? `<tr class="ltot"><td colspan="3">Total${ok ? ' · matches net' : ' · net ' + f0(e.net)}</td><td class="num" style="color:${ok ? '#1b5e20' : '#b23c17'}">${f0(tot)} ${ok ? '✓' : '⚠'}</td></tr>` : ''}
+    ${rows || `<tr><td colspan="4" class="muted">—</td></tr>`}
+    ${e.bes.length ? `<tr class="ltot"><td colspan="3">Total</td><td class="num">${f0(tot)}</td></tr>` : ''}
     </tbody></table>`;
   $('exCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
