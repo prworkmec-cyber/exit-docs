@@ -239,9 +239,28 @@ td.num,th.num{text-align:right}
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
       <input id="beSearch" list="beList" placeholder="Search B/E, supplier, item" style="flex:1;min-width:260px" oninput="drawBeList()" onchange="pickLedger()" onkeydown="if(event.key==='Enter')pickLedger()">
       <label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="beOpen" checked onchange="drawBeList()"> Balance left only</label>
+      <button class="btn" onclick="newImp()">+ New import</button>
     </div>
     <div class="scroll" style="max-height:340px;margin-top:8px"><table class="lt"><thead><tr><th>B/E</th><th>Date</th><th>Supplier</th><th>Goods</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody id="beListBody"></tbody></table></div>
     <p class="muted" id="beListNote" style="margin:6px 0 0;font-size:12px"></p>
+  </div>
+  <div class="card" id="impCard" style="display:none">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><span style="font-size:16px;font-weight:600">New import B/E</span><a class="link" href="#" onclick="$('impCard').style.display='none';return false">close</a></div>
+    <div class="lg" style="grid-template-columns:1.6fr 1fr 2fr 1fr;gap:6px">
+      <div><label>B/E number</label><input id="iBe" placeholder="1-1-55-8-26-"></div>
+      <div><label>B/E date</label><input id="iDate" type="date"></div>
+      <div><label>Supplier</label><input id="iSup" list="iSupList"><datalist id="iSupList"></datalist></div>
+      <div><label>Project</label><input id="iProj" list="iProjList" value="QATALUM"><datalist id="iProjList"></datalist></div>
+      <div><label>Supplier invoice</label><input id="iInv"></div>
+      <div><label>Invoice date</label><input id="iInvD" type="date"></div>
+      <div><label>Access File link</label><input id="iLink" placeholder="paste the My Cloud link"></div>
+      <div><label>PO no · date</label><div class="row" style="gap:4px"><input id="iPo" style="flex:1"><input id="iPoD" type="date" style="width:140px"></div></div>
+    </div>
+    <div><label>Remarks</label><input id="iRem"></div>
+    <table class="lt" style="margin-top:10px"><colgroup><col style="width:5%"><col><col style="width:18%"><col style="width:12%"><col style="width:12%"><col style="width:8%"><col style="width:4%"></colgroup>
+      <thead><tr><th>Item</th><th>Description</th><th>Item code</th><th class="num">CIF AED</th><th class="num">Qty</th><th>Unit</th><th></th></tr></thead><tbody id="iItems"></tbody>
+      <tfoot><tr class="ltot"><td colspan="3"><a class="link" href="#" onclick="impAdd();return false">+ item</a></td><td class="num" id="iCifT"></td><td class="num" id="iQtyT"></td><td colspan="2"></td></tr></tfoot></table>
+    <div class="row" style="gap:8px;margin-top:10px;align-items:center"><button class="btn" id="iSave" onclick="impSave()">Save to Import Goods</button><span id="iMsg" class="muted"></span></div>
   </div>
   <div class="card" id="ledgerCard" style="display:none"><div id="ledger"></div></div>
   <p style="margin:4px 2px;font-size:12px"><a class="link" href="#" onclick="$('histCard').style.display=$('histCard').style.display?'':'none';return false">Tools: read old exits</a></p>
@@ -1409,6 +1428,44 @@ async function showLedger(be) {
     <tr><td>${esc(b.date)}</td><td>Import</td><td>—</td><td>${esc(b.supplier)}</td><td class="num">${isKg ? f0(b.totalKg) : ''}</td><td class="num"></td><td class="num">${isKg ? f0(b.totalKg) : ''}</td></tr>
     ${rows}${check}</tbody></table>
     <div style="margin-top:8px;display:flex;gap:6px"><button class="btn sec" onclick="tab('New');beDocs('${esc(b.be)}')">Documents</button><button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">B/E page 1</button></div>`;
+}
+
+/* ================= NEW IMPORT ================= */
+let IMP = [];
+function newImp() {
+  ['iBe', 'iInv', 'iLink', 'iPo', 'iRem', 'iSup', 'iPoD', 'iInvD'].forEach(id => $(id).value = '');
+  $('iDate').value = B.today; $('iMsg').textContent = ''; $('iSave').disabled = false;
+  const uniq = a => [...new Set(a.filter(Boolean))].sort();
+  $('iSupList').innerHTML = uniq(B.bills.map(b => b.supplier)).map(x => `<option value="${esc(x)}">`).join('');
+  $('iProjList').innerHTML = uniq(B.bills.map(b => b.project)).map(x => `<option value="${esc(x)}">`).join('');
+  IMP = [{ desc: '', code: '', cif: '', qty: '', unit: 'KG' }]; impDraw();
+  $('impCard').style.display = ''; $('impCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('iBe').focus();
+}
+function impAdd() { IMP.push({ desc: '', code: '', cif: '', qty: '', unit: (IMP[IMP.length - 1] || {}).unit || 'KG' }); impDraw(); }
+function impDraw() {
+  $('iItems').innerHTML = IMP.map((it, i) => `<tr><td>${i + 1}</td>
+    <td><textarea rows="1" style="width:100%" onchange="IMP[${i}].desc=this.value">${esc(it.desc)}</textarea></td>
+    <td><input value="${esc(it.code)}" onchange="IMP[${i}].code=this.value"></td>
+    <td><input class="num" value="${esc(it.cif)}" oninput="IMP[${i}].cif=this.value;impTot()"></td>
+    <td><input class="num" value="${esc(it.qty)}" oninput="IMP[${i}].qty=this.value;impTot()"></td>
+    <td><select onchange="IMP[${i}].unit=this.value">${['KG', 'NOS', 'PCS', 'SET'].map(u => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select></td>
+    <td>${IMP.length > 1 ? `<a class="link" href="#" onclick="IMP.splice(${i},1);impDraw();return false">×</a>` : ''}</td></tr>`).join('');
+  impTot();
+}
+function impTot() { $('iCifT').textContent = f2(IMP.reduce((s, x) => s + num(x.cif), 0)); const kg = IMP.filter(x => x.unit === 'KG').reduce((s, x) => s + num(x.qty), 0); $('iQtyT').textContent = kg ? f0(kg) + ' KG' : ''; }
+async function impSave() {
+  const e = { be: $('iBe').value.trim(), date: $('iDate').value, supplier: $('iSup').value.trim(), project: $('iProj').value.trim(), supInv: $('iInv').value.trim(), invDate: $('iInvD').value,
+    link: $('iLink').value.trim(), poNo: $('iPo').value.trim(), poDate: $('iPoD').value, remarks: $('iRem').value.trim(),
+    items: IMP.map(x => ({ desc: x.desc, code: x.code, cif: num(x.cif), qty: num(x.qty), unit: x.unit })).filter(x => String(x.desc).trim()) };
+  const miss = [!/^\d+-\d+-\d+-\d+/.test(e.be.replace(/\s+/g, '')) && 'B/E number', !e.date && 'B/E date', !e.supplier && 'supplier', !e.items.length && 'item description', e.items.some(x => !x.qty) && 'qty', e.items.some(x => !x.cif) && 'CIF'].filter(Boolean);
+  if (miss.length) { $('iMsg').innerHTML = '<span style="color:#b23c17">Missing: ' + esc(miss.join(', ')) + '</span>'; return; }
+  if (bill(e.be.replace(/\s+/g, ''))) { $('iMsg').innerHTML = '<span style="color:#b23c17">This B/E is already in Import Goods</span>'; return; }
+  $('iSave').disabled = true; $('iMsg').textContent = 'Saving…';
+  try {
+    const r = await call('addImport', e, PIN);
+    $('iMsg').innerHTML = `<span class="ok">Saved · Import Goods row ${r.row}${r.rows > 1 ? '–' + (r.row + r.rows - 1) : ''} · entry ${r.no}</span>`;
+    await reboot(); drawBeList(); showLedger(r.be);
+  } catch (err) { $('iMsg').innerHTML = '<span style="color:#b23c17">' + esc(err.message || err) + '</span>'; $('iSave').disabled = false; }
 }
 
 /* ================= EXITS: one card per exit ================= */
