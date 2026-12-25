@@ -105,6 +105,7 @@ td.num,th.num{text-align:right}
 <nav>
   <button id="tbNew" class="on" onclick="tab('New')">New exit</button>
   <button id="tbBe" onclick="tab('Be')">Imports</button>
+  <button id="tbEx" onclick="tab('Ex')">Exits</button>
   <button id="tbLog" onclick="tab('Log')">Log</button>
   <button id="tbTpl" onclick="tab('Tpl')">Templates</button>
 </nav>
@@ -255,6 +256,18 @@ td.num,th.num{text-align:right}
     </div>
     <div class="scroll" style="max-height:520px;margin-top:8px"><table class="t"><thead><tr><th></th><th>Exit</th><th>Export B/E</th><th>Party</th><th class="num">Net</th><th>Import B/Es found (B/E = kg)</th><th>Check</th><th></th></tr></thead><tbody id="histBody"></tbody></table></div>
   </div>
+</section>
+
+<section id="pgEx" style="display:none">
+  <div class="card">
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <input id="exSearch" placeholder="Search exit no, export dec, party, B/E" style="flex:1;min-width:260px" oninput="drawExList()">
+      <label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="exGap" onchange="drawExList()"> B/E missing only</label>
+    </div>
+    <div class="scroll" style="max-height:340px;margin-top:8px"><table class="lt"><thead><tr><th>Date</th><th>Exit no</th><th>Export dec</th><th>Party</th><th class="num">Net</th><th class="num">CIF AED</th><th>B/E used</th></tr></thead><tbody id="exListBody"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+    <p class="muted" id="exListNote" style="margin:6px 0 0;font-size:12px"></p>
+  </div>
+  <div class="card" id="exCard" style="display:none"><div id="exView"></div></div>
 </section>
 
 <section id="pgLog" style="display:none">
@@ -1331,9 +1344,10 @@ async function doGenerate() {
 // ---------------------------------------------------------------- log / templates
 function tab(n) {
   if (TPL_DIRTY && n !== 'Tpl' && !confirmLeave()) return;
-  ['New', 'Be', 'Log', 'Tpl'].forEach(x => { $('pg' + x).style.display = x === n ? '' : 'none'; $('tb' + x).className = x === n ? 'on' : ''; });
+  ['New', 'Be', 'Ex', 'Log', 'Tpl'].forEach(x => { $('pg' + x).style.display = x === n ? '' : 'none'; $('tb' + x).className = x === n ? 'on' : ''; });
   if (n === 'Log') loadLog();
   if (n === 'Be') drawBeList();
+  if (n === 'Ex') loadExits();
   if (n === 'Tpl') loadTpl();
 }
 function exportBE(docNo) {
@@ -1395,6 +1409,46 @@ async function showLedger(be) {
     <tr><td>${esc(b.date)}</td><td>Import</td><td>—</td><td>${esc(b.supplier)}</td><td class="num">${isKg ? f0(b.totalKg) : ''}</td><td class="num"></td><td class="num">${isKg ? f0(b.totalKg) : ''}</td></tr>
     ${rows}${check}</tbody></table>
     <div style="margin-top:8px;display:flex;gap:6px"><button class="btn sec" onclick="tab('New');beDocs('${esc(b.be)}')">Documents</button><button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">B/E page 1</button></div>`;
+}
+
+/* ================= EXITS: one card per exit ================= */
+let EXITS = null;
+async function loadExits(force) {
+  if (EXITS && !force) return drawExList();
+  try { EXITS = await call('getExits'); } catch (e) { $('exListBody').innerHTML = '<tr><td colspan="7" class="err">' + esc(e.message || e) + '</td></tr>'; return; }
+  EXITS.sort((x, y) => (parseD(y.date) || 0) - (parseD(x.date) || 0) || y.row - x.row);
+  drawExList();
+}
+const exOk = e => !e.exBe || (e.bes.length && Math.abs(e.bes.reduce((s, b) => s + b.kg, 0) - e.net) < 1);
+function drawExList() {
+  if (!EXITS) return;
+  const q = $('exSearch').value.trim().toUpperCase(), gap = $('exGap').checked;
+  const rows = EXITS.filter(e => (!gap || (e.exBe && !e.bes.length)) &&
+    (!q || [e.docNo, e.exBe, e.party, e.goods, e.bes.map(b => b.be).join(' ')].join(' ').toUpperCase().indexOf(q) > -1));
+  $('exListBody').innerHTML = rows.slice(0, 400).map((e, i) => `<tr style="cursor:pointer" onclick="showExit(${EXITS.indexOf(e)})"><td>${esc(e.date)}</td><td><b>${esc(e.docNo || '—')}</b></td><td>${esc(e.exBe || '—')}</td><td>${esc(String(e.party).split('\n')[0])}</td>
+    <td class="num">${e.net ? f0(e.net) : ''}</td><td class="num">${e.value ? f0(e.value) : ''}</td>
+    <td>${e.bes.length ? esc(e.bes.map(b => beSuffix(b.be)).join(', ')) + (exOk(e) ? '' : ' <span style="color:#b23c17">⚠</span>') : e.exBe ? '<span style="color:#b23c17">missing</span>' : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing found</td></tr>';
+  $('exListNote').textContent = rows.length + ' exits';
+}
+function showExit(i) {
+  const e = EXITS[i]; if (!e) return;
+  const lk = (u, t) => u && /^https?:/.test(u) ? `<a class="link" href="${esc(u)}" target="_blank">${esc(t)}</a>` : esc(t);
+  const box = (k, v) => `<div class="lbx"><b>${k}</b>${esc(v || '—')}</div>`;
+  const tot = e.bes.reduce((s, b) => s + b.kg, 0), ok = exOk(e);
+  const rows = e.bes.map(x => { const b = bill(x.be); return `<tr><td>${b ? `<a class="link" href="#" onclick="tab('Be');showLedger('${esc(x.be)}');return false">${esc(x.be)}</a>` : esc(x.be)}</td><td>${esc(b ? beGoods(b) : '')}</td><td>${esc(b ? b.supplier : '')}</td><td class="num">${f0(x.kg)}</td></tr>`; }).join('');
+  $('exCard').style.display = '';
+  $('exView').innerHTML = `<div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
+    <span style="font-size:16px;font-weight:600">Exit ${esc(e.docNo || '—')}</span><span>${lk(e.link, e.exBe || 'no export dec')}</span></div>
+    <div class="lg" style="grid-template-columns:1fr 2.2fr 1fr 1fr">
+      ${box('DATE', e.date)}${box('PARTY', String(e.party).split('\n')[0])}${box('NET ' + (e.unit || 'KG'), e.net ? f0(e.net) : '')}${box('CIF AED', e.value ? f2(e.value) : '')}
+    </div>
+    <div class="lg" style="grid-template-columns:1fr">${box('GOODS', String(e.goods).split('\n').filter(x => !/^\d{4}mm|Longitudinal/i.test(x)).join(' · '))}</div>
+    <table class="lt"><colgroup><col style="width:24%"><col><col style="width:26%"><col style="width:12%"></colgroup>
+    <thead><tr><th>Import B/E</th><th>Goods</th><th>Supplier</th><th class="num">kg</th></tr></thead><tbody>
+    ${rows || `<tr><td colspan="4" class="muted">${e.exBe ? 'No B/E recorded' : 'No customs exit'}</td></tr>`}
+    ${e.bes.length ? `<tr class="ltot"><td colspan="3">Total${ok ? ' · matches net' : ' · net ' + f0(e.net)}</td><td class="num" style="color:${ok ? '#1b5e20' : '#b23c17'}">${f0(tot)} ${ok ? '✓' : '⚠'}</td></tr>` : ''}
+    </tbody></table>`;
+  $('exCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* --- history: read the B/E NO box of old export declarations --- */
