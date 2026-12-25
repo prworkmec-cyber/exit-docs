@@ -85,6 +85,8 @@ td.num,th.num{text-align:right}
 .hidden-row{display:none}
 .t th.cc,.t td.cc{text-align:center;vertical-align:middle}
 .t td.cc input[type=checkbox]{margin:0 auto;display:block}
+.lbx{border:1px solid #c9d1cc;padding:4px 8px;font-size:12px}.lbx b{display:block;font-size:10.5px;font-weight:600;color:#5f6b64;letter-spacing:.3px}
+.lg{display:grid;margin:8px 0 10px}.lt{width:100%;border-collapse:collapse;font-size:13px}.lt th{font-size:11px;font-weight:600;color:#5f6b64;text-align:left;padding:6px;border-bottom:1px solid #9aa7a0}.lt td{padding:6px;border-bottom:1px solid #e6ebe8}.lt .num{text-align:right;font-family:ui-monospace,Consolas,monospace}.lt tr.sum td{border-top:1px solid #9aa7a0;border-bottom:0;font-weight:600}
 .sbox{border:1px solid #dfe5e1;border-radius:8px;padding:6px 14px;min-width:120px;background:#fafcfb}
 </style>
 </head>
@@ -102,7 +104,7 @@ td.num,th.num{text-align:right}
 </header>
 <nav>
   <button id="tbNew" class="on" onclick="tab('New')">New exit</button>
-  <button id="tbBe" onclick="tab('Be')">Import B/E</button>
+  <button id="tbBe" onclick="tab('Be')">Imports</button>
   <button id="tbLog" onclick="tab('Log')">Log</button>
   <button id="tbTpl" onclick="tab('Tpl')">Templates</button>
 </nav>
@@ -232,17 +234,17 @@ td.num,th.num{text-align:right}
 
 <!-- ================= LOG ================= -->
 <section id="pgBe" style="display:none">
-  <div class="card"><h3>Import B/E balances</h3>
+  <div class="card">
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
-      <input id="beSearch" list="beList" placeholder="type any part of a B/E number, supplier or item…" style="flex:1;min-width:260px" oninput="drawBeList()" onchange="pickLedger()" onkeydown="if(event.key==='Enter')pickLedger()">
-      <label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="beOpen" checked onchange="drawBeList()"> open only (balance left)</label>
+      <input id="beSearch" list="beList" placeholder="Search B/E, supplier, item" style="flex:1;min-width:260px" oninput="drawBeList()" onchange="pickLedger()" onkeydown="if(event.key==='Enter')pickLedger()">
+      <label style="display:flex;gap:4px;align-items:center;margin:0"><input type="checkbox" id="beOpen" checked onchange="drawBeList()"> Balance left only</label>
     </div>
-    <div class="scroll" style="max-height:340px;margin-top:8px"><table class="t"><thead><tr><th>B/E</th><th>Date</th><th>Supplier</th><th>Goods</th><th class="num">Imported</th><th class="num">Released</th><th class="num">Balance</th></tr></thead><tbody id="beListBody"></tbody></table></div>
-    <p class="muted" id="beListNote" style="margin:6px 0 0"></p>
+    <div class="scroll" style="max-height:340px;margin-top:8px"><table class="lt"><thead><tr><th>B/E</th><th>Date</th><th>Supplier</th><th>Goods</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody id="beListBody"></tbody></table></div>
+    <p class="muted" id="beListNote" style="margin:6px 0 0;font-size:12px"></p>
   </div>
   <div class="card" id="ledgerCard" style="display:none"><div id="ledger"></div></div>
-  <div class="card"><h3>Read old exits from their export declarations</h3>
-    <p class="muted" style="margin:0 0 6px">For exits made in Excel. The app opens the files link (Export Goods column R), reads the "B/E NO" box on the export declaration and shows which import B/Es were used. Check each line, then save – the balances above then include them.</p>
+  <p style="margin:4px 2px;font-size:12px"><a class="link" href="#" onclick="$('histCard').style.display=$('histCard').style.display?'':'none';return false">Tools: read old exits</a></p>
+  <div class="card" id="histCard" style="display:none"><h3>Read old exits</h3>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
       <label style="margin:0">Exits from</label><input type="date" id="histFrom" value="2025-01-01" style="width:160px">
       <button class="btn sec" onclick="loadHist()">Load exits</button>
@@ -1356,8 +1358,8 @@ function drawBeList() {
   const rows = B.bills.filter(b => (!open || (b.totalKg > 0 && b.balance > 0.01)) &&
     (!q || (b.be + ' ' + b.supplier + ' ' + b.lines.map(l => l.desc + ' ' + l.code).join(' ')).toUpperCase().indexOf(q) > -1));
   $('beListBody').innerHTML = rows.slice(0, 300).map(b => `<tr style="cursor:pointer" onclick="showLedger('${esc(b.be)}')"><td><b>${esc(b.be)}</b></td><td>${esc(b.date)}</td><td>${esc(b.supplier)}</td><td>${esc(beGoods(b))}</td>
-    <td class="num">${b.totalKg ? f0(b.totalKg) + ' kg' : '–'}</td><td class="num">${b.released ? f0(b.released) : ''}</td><td class="num"><b style="color:${b.balance > 0.01 ? '#1b5e20' : '#999'}">${b.totalKg ? f0(b.balance) : '–'}</b></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing found</td></tr>';
-  $('beListNote').textContent = rows.length + ' B/E' + (rows.length === 1 ? '' : 's') + (open ? ' with balance left' : '') + ' · click one to see every exit that used it';
+    <td class="num">${b.totalKg ? f0(b.totalKg) : ''}</td><td class="num">${b.totalKg && b.released ? f0(b.released) : ''}</td><td class="num"><b style="color:${b.balance > 0.01 ? '#1b5e20' : '#999'}">${b.totalKg ? f0(b.balance) : ''}</b></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing found</td></tr>';
+  $('beListNote').textContent = rows.length + ' B/E' + (rows.length === 1 ? '' : 's');
 }
 function pickLedger() { const v = $('beSearch').value.trim(); if (bill(v)) showLedger(v); }
 async function showLedger(be) {
@@ -1366,21 +1368,32 @@ async function showLedger(be) {
   $('ledgerCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
   let rel = [];
   try { rel = await call('getBeLedger', be); } catch (e) { $('ledger').innerHTML = '<p class="err">' + esc(e.message || e) + '</p>'; return; }
-  rel.sort((x, y) => (parseD(x.date) || 0) - (parseD(y.date) || 0));
-  const tot = rel.reduce((s, r) => s + r.kg, 0);
-  $('ledger').innerHTML = `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><h3 style="margin:0">B/E ${esc(b.be)} <span class="muted" style="font-weight:normal">· ${esc(b.date)} · ${esc(b.supplier)}</span></h3>
-    <div><button class="btn sec" onclick="tab('New');beDocs('${esc(b.be)}')">📎 documents</button> <button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">🖨 B/E page 1</button></div></div>
-    <div class="row" style="gap:10px;margin:8px 0;flex-wrap:wrap">
-      <div class="sbox"><div class="muted">Imported</div><b>${b.totalKg ? f0(b.totalKg) + ' kg' : '–'}</b></div>
-      <div class="sbox"><div class="muted">Released</div><b>${f0(tot)} kg</b></div>
-      <div class="sbox"><div class="muted">Balance</div><b style="color:#1b5e20">${b.totalKg ? f0(b.balance) + ' kg' : '–'}</b></div>
-      <div class="sbox"><div class="muted">CIF</div><b>AED ${f2(b.cif)}</b></div></div>
-    <table class="t"><thead><tr><th>Item</th><th>Description</th><th>Code</th><th class="num">Stock</th><th class="num">Balance</th></tr></thead><tbody>
-    ${b.lines.map(l => `<tr><td>${esc(l.sr)}</td><td>${esc(String(l.desc).split('\n')[0])}</td><td>${esc(l.code)}</td><td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit) : ''}</td><td class="num">${l.isKg ? f0(l.balance) : ''}</td></tr>`).join('')}</tbody></table>
-    <h4 style="margin:14px 0 4px">Exits that used this B/E</h4>
-    <table class="t"><thead><tr><th>Date</th><th>Exit</th><th>Export B/E</th><th>Party</th><th class="num">kg</th><th>From</th></tr></thead><tbody>
-    ${rel.map(r => `<tr><td>${esc(shortDate(r.date))}</td><td><b>${esc(r.docNo)}</b></td><td>${r.link && /^https?:/.test(r.link) ? `<a class="link" href="${esc(r.link)}" target="_blank">${esc(r.exBe || 'open')}</a>` : esc(r.exBe)}</td><td>${esc(r.party)}</td><td class="num">${f0(r.kg)}</td><td class="muted">${r.src === 'app' ? 'app' + (r.type ? ' · ' + esc(r.type) : '') : 'export declaration'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No exits recorded yet</td></tr>'}
-    </tbody></table>`;
+  rel.sort((x, y) => (parseD(x.date) || 0) - (parseD(y.date) || 0) || String(x.docNo).localeCompare(String(y.docNo)));
+  const unit = String((b.lines[0] || {}).unit || 'KG').toUpperCase(), isKg = b.totalKg > 0;
+  const tot = rel.reduce((s, r) => s + r.kg, 0), ledBal = isKg ? b.totalKg - tot : 0;
+  const lk = (u, t) => u && /^https?:/.test(u) ? `<a class="link" href="${esc(u)}" target="_blank">${esc(t)}</a>` : esc(t);
+  const box = (k, v) => `<div class="lbx"><b>${k}</b>${esc(v || '—')}</div>`;
+  let run = b.totalKg || 0;
+  const rows = rel.map(r => { run -= r.kg; return `<tr><td>${esc(shortDate(r.date))}</td><td>${esc(r.docNo)}</td><td>${lk(r.link, r.exBe || '—')}</td><td>${esc(r.party)}</td><td class="num"></td><td class="num">${f0(r.kg)}</td><td class="num">${isKg ? f0(run) : ''}</td></tr>`; }).join('');
+  const diff = isKg ? Math.round((ledBal - b.balance) * 100) / 100 : 0;
+  const check = !isKg ? '' : Math.abs(diff) < 0.5
+    ? `<tr class="sum"><td colspan="4">Total · matches customs balance</td><td class="num">${f0(b.totalKg)}</td><td class="num">${f0(tot)}</td><td class="num" style="color:#1b5e20">${f0(ledBal)} ✓</td></tr>`
+    : `<tr class="sum"><td colspan="4">Total · customs balance ${f0(b.balance)} · ${diff > 0 ? f0(diff) + ' ' + unit + ' out not recorded here' : f0(-diff) + ' ' + unit + ' more recorded here than customs'}</td><td class="num">${f0(b.totalKg)}</td><td class="num">${f0(tot)}</td><td class="num" style="color:#b23c17">${f0(ledBal)} ⚠</td></tr>`;
+  const items = b.lines.length > 1 ? `<table class="lt" style="margin-bottom:10px"><thead><tr><th>Item</th><th>Description</th><th>Code</th><th class="num">Qty</th><th class="num">Balance</th></tr></thead><tbody>
+    ${b.lines.map(l => `<tr><td>${esc(l.sr)}</td><td>${esc(String(l.desc).split('\n')[0])}</td><td>${esc(l.code)}</td><td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit) : ''}</td><td class="num">${l.isKg ? f0(l.balance) : ''}</td></tr>`).join('')}</tbody></table>` : '';
+  const l0 = b.lines[0] || {};
+  $('ledger').innerHTML = `<div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
+    <span style="font-size:16px;font-weight:600">Import B/E ${lk(b.file, b.be)}</span>
+    <span class="muted">Balance <b style="font-size:18px;color:${b.balance > 0.01 ? '#1b5e20' : '#999'};font-family:ui-monospace,Consolas,monospace">${isKg ? f0(b.balance) + ' ' + esc(unit) : '—'}</b></span></div>
+    <div class="lg" style="grid-template-columns:1.1fr 2fr 1.2fr 1.2fr">
+      ${box('DATE', b.date)}${box('SUPPLIER', b.supplier)}${box('INVOICE', b.supInv + (b.invDate ? ' · ' + b.invDate : ''))}${box('PO', b.poNo)}
+      ${box('DESCRIPTION', b.lines.length > 1 ? b.lines.length + ' items' : String(l0.desc || '').split('\n')[0])}${box('CODE', b.lines.length > 1 ? '' : l0.code)}${box('PROJECT', b.project)}${box('CIF AED', f2(b.cif))}
+    </div>${items}
+    <table class="lt"><colgroup><col style="width:11%"><col style="width:15%"><col style="width:19%"><col><col style="width:10%"><col style="width:10%"><col style="width:11%"></colgroup>
+    <thead><tr><th>Date</th><th>Exit no</th><th>Export dec</th><th>Party</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody>
+    <tr><td>${esc(b.date)}</td><td>Import</td><td>—</td><td>${esc(b.supplier)}</td><td class="num">${isKg ? f0(b.totalKg) : ''}</td><td class="num"></td><td class="num">${isKg ? f0(b.totalKg) : ''}</td></tr>
+    ${rows}${check}</tbody></table>
+    <div style="margin-top:8px;display:flex;gap:6px"><button class="btn sec" onclick="tab('New');beDocs('${esc(b.be)}')">Documents</button><button class="btn sec" onclick="openBePage1(['${esc(b.be)}'])">B/E page 1</button></div>`;
 }
 
 /* --- history: read the B/E NO box of old export declarations --- */
