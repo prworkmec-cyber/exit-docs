@@ -1379,7 +1379,7 @@ async function showLedger(be) {
     ${b.lines.map(l => `<tr><td>${esc(l.sr)}</td><td>${esc(String(l.desc).split('\n')[0])}</td><td>${esc(l.code)}</td><td class="num">${l.stock ? f0(l.stock) + ' ' + esc(l.unit) : ''}</td><td class="num">${l.isKg ? f0(l.balance) : ''}</td></tr>`).join('')}</tbody></table>
     <h4 style="margin:14px 0 4px">Exits that used this B/E</h4>
     <table class="t"><thead><tr><th>Date</th><th>Exit</th><th>Export B/E</th><th>Party</th><th class="num">kg</th><th>From</th></tr></thead><tbody>
-    ${rel.map(r => `<tr><td>${esc(shortDate(r.date))}</td><td><b>${esc(r.docNo)}</b></td><td>${esc(r.exBe)}</td><td>${esc(r.party)}</td><td class="num">${f0(r.kg)}</td><td class="muted">${r.src === 'app' ? 'app' + (r.type ? ' · ' + esc(r.type) : '') : 'export declaration'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No exits recorded yet</td></tr>'}
+    ${rel.map(r => `<tr><td>${esc(shortDate(r.date))}</td><td><b>${esc(r.docNo)}</b></td><td>${r.link && /^https?:/.test(r.link) ? `<a class="link" href="${esc(r.link)}" target="_blank">${esc(r.exBe || 'open')}</a>` : esc(r.exBe)}</td><td>${esc(r.party)}</td><td class="num">${f0(r.kg)}</td><td class="muted">${r.src === 'app' ? 'app' + (r.type ? ' · ' + esc(r.type) : '') : 'export declaration'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No exits recorded yet</td></tr>'}
     </tbody></table>`;
 }
 
