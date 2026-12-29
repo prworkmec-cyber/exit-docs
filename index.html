@@ -141,7 +141,7 @@ td.num,th.num{text-align:right}
       <div id="oMsg" class="muted" style="margin-bottom:6px"></div>
       <div id="oForm" style="display:none">
         <div class="grid">
-          <div><label>Invoice no</label><input id="oNo" placeholder="0065-WKM-2026"></div>
+          <div><label>Invoice no</label><input id="oNo" placeholder="0065-WKM-2026" oninput="outCheck()"></div>
           <div><label>Date</label><input type="date" id="oDate"></div>
           <div><label>Export B/E (if given)</label><input id="oExBe" placeholder="1-1-55-1-26-…"></div>
           <div><label>Order</label><select id="oPo"></select></div>
@@ -1675,7 +1675,10 @@ function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
 function outGuessParty(text) {
   const words = String(text).toUpperCase().match(/[A-Z]{5,}/g) || [];
-  return outParties().find(p => { const w = String(p.Name).toUpperCase().split(/[\s-]+/)[0]; return w.length >= 4 && words.some(x => lev(x, w) <= 2); }) || null;
+  let best = null, bd = 99;
+  outParties().forEach(p => { const w = String(p.Name).toUpperCase().split(/[\s-]+/)[0]; if (w.length < 4) return;
+    const lim = Math.floor(w.length / 4); words.forEach(x => { const d = lev(x, w); if (d <= lim && d < bd) { bd = d; best = p; } }); });
+  return best;
 }
 function outCages(kg) { const its = (B.orders.find(o => o.po === $('oPo').value) || {}).profile; const per = its ? its.items.reduce((t, i) => t + Number(i.kg || 0), 0) : 0; return per ? Math.round(kg / per) : ''; }
 async function outFile(f) {
@@ -1723,8 +1726,8 @@ function outFill(pages) {
   $('oVal').value = val || '';
   // B/E numbers: 1-1-55-1-26-xxxxx is the export bill, the others are import bills in Import Goods
   const found = {}; let exBe = '';
-  (all.match(/1\s*-\s*1\s*-\s*55\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{3,7}/g) || []).forEach(x => {
-    const be = x.replace(/\s+/g, ''), seg = be.split('-');
+  (all.match(/[1lI]\s*[-.,]\s*[1lI]\s*[-.,]\s*55\s*[-.,]\s*\d{1,2}\s*[-.,]\s*\d{1,2}\s*[-.,]\s*\d{3,7}/g) || []).forEach(x => {
+    const be = x.replace(/\s+/g, '').replace(/[.,]/g, '-').replace(/[lI]/g, '1'), seg = be.split('-');
     if (seg[3] === '1' && seg[4].length === 2 && !bill(be)) { exBe = exBe || be; return; }
     const b = bill(be) || histMatch(seg[5], $('oDate').value ? $('oDate').value.split('-').reverse().join('-') : '');
     if (b) found[b.be] = b;
@@ -1783,6 +1786,8 @@ function outCheck() {
   if (Math.abs(lv - val) > 1) bad.push('parties value ' + f2(lv) + ' ≠ total ' + f2(val));
   if (Math.abs(sk - net) > 1) bad.push('B/E kg ' + f0(sk) + ' ≠ net ' + f0(net));
   if (OUT.lines.some(l => !l.party)) bad.push('pick the party');
+  if (!OUT.srcs.length || OUT.srcs.some(s => !s.be)) bad.push('type the import B/E');
+  if (!/^\d{4}-WKM-\d{4}$/.test($('oNo').value.trim())) bad.push('invoice no like 0065-WKM-2026');
   OUT.srcs.forEach(s => { const b = bill(s.be); if (s.be && !b) bad.push('B/E ' + s.be + ' not in Import Goods'); else if (b && num(s.kg) > b.balance + 0.001) bad.push('B/E ' + beSuffix(s.be) + ' has only ' + f0(b.balance) + ' kg'); });
   $('oChk').innerHTML = bad.length ? '<span style="color:#b26a00">⚠ ' + esc(bad.join(' · ')) + '</span>' : '<span style="color:#1b7a3a">✓ Net ' + f0(net) + ' kg = parties = B/Es · value AED ' + f2(val) + '</span>';
   $('oSave').disabled = bad.length > 0;
