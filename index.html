@@ -116,7 +116,7 @@ td.num,th.num{text-align:right}
   <div id="editBar" class="draft" style="display:none;background:#e3f2fd;border-color:#90caf9"></div>
   <div id="draftBar" class="draft">Unfinished dispatch restored from this device. <button class="link" onclick="discardDraft()">Start fresh instead</button></div>
   <div class="card" id="recentCard">
-    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0">Start quickly – copy a previous exit</h3><button class="btn" onclick="openCombLp()">📄 One loading permission for several exits</button><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><h3 style="margin:0">Start quickly – copy a previous exit</h3><button class="btn" onclick="openCombLp()">📄 One loading permission for several exits</button><button class="btn sec" onclick="openOut()">📥 Invoice made outside the app</button><span style="flex:1"></span><button class="link" onclick="loadRecent()">refresh</button> <button class="link" onclick="$('recent').style.display=$('recent').style.display==='none'?'block':'none'">show / hide</button></div>
     <div id="recent" class="scroll"><p class="muted">Loading…</p></div>
     <div id="combLp" style="display:none;margin-top:12px;border-top:1px solid #e3e8e4;padding-top:10px">
       <div class="row" style="align-items:center"><b style="color:#1b5e20">One loading permission for several exits</b><span style="flex:1"></span><button class="link" onclick="$('combLp').style.display='none'">close</button></div>
@@ -132,6 +132,34 @@ td.num,th.num{text-align:right}
       </div>
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn" onclick="combPrint()">Print</button><button class="btn sec" onclick="combDownload()">⬇ Download PDF</button><span id="cbMsg" class="muted"></span></div>
       <iframe id="cbPrev" style="width:100%;height:620px;border:1px solid #c4cfc7;border-radius:6px;margin-top:8px;background:#fff"></iframe>
+    </div>
+    <div id="outCard" style="display:none;margin-top:12px;border-top:1px solid #e3e8e4;padding-top:10px">
+      <div class="row" style="align-items:center"><b style="color:#1b5e20">Invoice made outside the app</b><span style="flex:1"></span><button class="link" onclick="$('outCard').style.display='none'">close</button></div>
+      <div id="oDrop" onclick="$('oFile').click()" ondragover="event.preventDefault();this.style.background='#e8f5e9'" ondragleave="this.style.background=''" ondrop="event.preventDefault();this.style.background='';outFile(event.dataTransfer.files[0])"
+        style="border:2px dashed #9fbfa6;border-radius:8px;padding:18px;text-align:center;cursor:pointer;margin:8px 0;color:#55645a">Drop the invoice PDF here (with its B/E pages) – or click to pick it</div>
+      <input type="file" id="oFile" accept="application/pdf" style="display:none" onchange="outFile(this.files[0]);this.value=''">
+      <div id="oMsg" class="muted" style="margin-bottom:6px"></div>
+      <div id="oForm" style="display:none">
+        <div class="grid">
+          <div><label>Invoice no</label><input id="oNo" placeholder="0065-WKM-2026"></div>
+          <div><label>Date</label><input type="date" id="oDate"></div>
+          <div><label>Export B/E (if given)</label><input id="oExBe" placeholder="1-1-55-1-26-…"></div>
+          <div><label>Order</label><select id="oPo"></select></div>
+          <div><label>Net kg</label><input id="oNet" oninput="outCheck()"></div>
+          <div><label>Gross kg</label><input id="oGross"></div>
+          <div><label>Packages</label><input id="oPk"></div>
+          <div><label>Crate / trolley nos</label><input id="oCr"></div>
+          <div><label>Total value AED</label><input id="oVal" oninput="outCheck()"></div>
+        </div>
+        <h4 style="margin:12px 0 4px;color:#1b5e20">Goes to</h4>
+        <div class="scroll"><table class="t"><thead><tr><th>Party</th><th>Crates</th><th class="cc">Net kg</th><th class="cc">Value AED</th><th class="cc">Complete cages</th><th></th></tr></thead><tbody id="oLines"></tbody></table></div>
+        <button class="link" onclick="outAddLine()">+ another party (split shipment)</button> · <button class="link" onclick="outSplit()">split kg and value by crates</button>
+        <h4 style="margin:12px 0 4px;color:#1b5e20">Import B/Es used</h4>
+        <div class="scroll"><table class="t"><thead><tr><th>B/E</th><th class="cc">Balance</th><th class="cc">Use kg</th><th>Local / duty paid</th><th></th></tr></thead><tbody id="oSrc"></tbody></table></div>
+        <button class="link" onclick="OUT.srcs.push({be:'',kg:'',local:true});outDraw()">+ add B/E</button>
+        <div id="oChk" style="margin:10px 0;font-weight:bold"></div>
+        <div class="row" style="gap:8px"><button class="btn" id="oSave" onclick="outSave()">Save to Export Goods</button><a id="oOpen" class="link" target="_blank" style="display:none">open the PDF</a><span id="oRes" class="muted"></span></div>
+      </div>
     </div>
   </div>
 
@@ -1632,6 +1660,149 @@ async function saveHist() {
     await reboot(); drawHist(); drawBeList();
     $('histMsg').textContent = r.saved + ' lines saved · balances updated';
   } catch (e) { $('histMsg').textContent = 'Not saved: ' + (e.message || e); }
+}
+
+/* ---- invoice made outside the app: drop the PDF, check what was read, save to Export Goods + balances ---- */
+const OUT = { dataUri: '', lines: [], srcs: [] };
+function openOut() {
+  $('outCard').style.display = ''; $('combLp').style.display = 'none';
+  $('oPo').innerHTML = B.orders.map((o, i) => `<option value="${esc(o.po)}">${esc(o.po)} · ${esc(o.project || o.orderDesc || '')}</option>`).join('');
+  const o = order(); if (o) $('oPo').value = o.po;
+  $('outCard').scrollIntoView({ behavior: 'smooth' });
+}
+function outParties() { return B.parties.filter(p => p['Export Goods note'] || p.Name); }
+function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+function outGuessParty(text) {
+  const words = String(text).toUpperCase().match(/[A-Z]{5,}/g) || [];
+  return outParties().find(p => { const w = String(p.Name).toUpperCase().split(/[\s-]+/)[0]; return w.length >= 4 && words.some(x => lev(x, w) <= 2); }) || null;
+}
+function outCages(kg) { const its = (B.orders.find(o => o.po === $('oPo').value) || {}).profile; const per = its ? its.items.reduce((t, i) => t + Number(i.kg || 0), 0) : 0; return per ? Math.round(kg / per) : ''; }
+async function outFile(f) {
+  if (!f) return;
+  if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('Drop a PDF file'); return; }
+  $('oForm').style.display = 'none'; $('oRes').textContent = '';
+  OUT.dataUri = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+  const pages = [];
+  try {
+    $('oMsg').textContent = 'Opening the PDF…';
+    const w = await ocrWorker();
+    const buf = await f.arrayBuffer(), doc = await pdfjsLib.getDocument({ data: buf }).promise, n = Math.min(doc.numPages, 8);
+    for (let i = 1; i <= n; i++) {
+      $('oMsg').textContent = 'Reading page ' + i + ' of ' + n + '… (keep this tab open)';
+      const pg = await doc.getPage(i);
+      const tc = await pg.getTextContent(); let txt = tc.items.map(x => x.str).join(' ');
+      if (txt.replace(/\s/g, '').length < 40) { // scanned page: read the picture
+        const vp = pg.getViewport({ scale: 2.2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+        await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        txt = (await w.recognize(c)).data.text;
+      }
+      pages.push(txt);
+    }
+  } catch (e) { $('oMsg').textContent = 'Could not read the PDF: ' + (e.message || e) + ' – fill the boxes by hand.'; }
+  outFill(pages);
+}
+function outFill(pages) {
+  const t1 = pages[0] || '', all = pages.join('\n');
+  const g = (re, t) => { const m = (t || t1).match(re); return m ? m[1] : ''; };
+  const no = t1.match(/(\d{4})\s*[-–.]\s*WKM\s*[-–.]\s*(\d{4})/i);
+  $('oNo').value = no ? no[1] + '-WKM-' + no[2] : '';
+  const M = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+  let d = t1.match(/(\d{1,2})\s*[-\s]\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s*[-\s]\s*(\d{4})/i), dt = '';
+  if (d) dt = d[3] + '-' + pad2(M[d[2].toUpperCase()]) + '-' + pad2(d[1]);
+  else { const p = parseD(t1); if (p) dt = p.getFullYear() + '-' + pad2(p.getMonth() + 1) + '-' + pad2(p.getDate()); }
+  $('oDate').value = dt || B.today;
+  const net = num(g(/Net\s*Weight[^0-9]{0,15}([\d,]+(?:\.\d+)?)/i)), gross = num(g(/G\s*r?\s*oss\s*Weight[^0-9]{0,15}([\d,]+(?:\.\d+)?)/i));
+  $('oNet').value = net || ''; $('oGross').value = gross || '';
+  $('oPk').value = num(g(/Number\s*of\s*Packages[^0-9]{0,6}(\d+)/i)) || '';
+  const cr = g(/Crat\w*\s*No[^0-9]{0,8}([\d][\d,\s]*\d)/i);
+  const crates = (cr.match(/\d+/g) || []).map(x => String(parseInt(x, 10)));
+  $('oCr').value = crates.join(', ');
+  let val = num(g(/(?:Total\s*Amount[^0-9]{0,25}|Dutiable\s*Value[^0-9]{0,35}|VALUE\s*FOR\s*CUSTOMS[^0-9]{0,40})([\d,]+\.\d{2})/i));
+  if (!val) { const ms = t1.split('\n').filter(l => !/weight|kgs?\s*:/i.test(l)).flatMap(l => (l.match(/\d{1,3}(?:,\d{3})*\.\d{2}/g) || []).map(num)); val = ms.length ? Math.max(...ms) : 0; }
+  $('oVal').value = val || '';
+  // B/E numbers: 1-1-55-1-26-xxxxx is the export bill, the others are import bills in Import Goods
+  const found = {}; let exBe = '';
+  (all.match(/1\s*-\s*1\s*-\s*55\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{3,7}/g) || []).forEach(x => {
+    const be = x.replace(/\s+/g, ''), seg = be.split('-');
+    if (seg[3] === '1' && seg[4].length === 2 && !bill(be)) { exBe = exBe || be; return; }
+    const b = bill(be) || histMatch(seg[5], $('oDate').value ? $('oDate').value.split('-').reverse().join('-') : '');
+    if (b) found[b.be] = b;
+  });
+  $('oExBe').value = exBe;
+  const p = outGuessParty(t1);
+  OUT.lines = [{ party: p ? p.Name : '', crates: crates.join(', '), kg: net || '', value: val || '', sets: outCages(net) }];
+  OUT.srcs = Object.values(found).map(b => ({ be: b.be, kg: '', local: !!b.localDefault }));
+  if (OUT.srcs.length === 1) OUT.srcs[0].kg = net || '';
+  if (!OUT.srcs.length) OUT.srcs.push({ be: '', kg: net || '', local: true });
+  OUT.pages = pages;
+  $('oForm').style.display = ''; $('oOpen').href = URL.createObjectURL(dataUriBlob(OUT.dataUri)); $('oOpen').style.display = '';
+  const miss = [['invoice no', $('oNo').value], ['net kg', net], ['value', val], ['party', p], ['B/E', Object.keys(found).length]].filter(x => !x[1]).map(x => x[0]);
+  $('oMsg').innerHTML = 'Read. Check every box against the PDF' + (miss.length ? ' – <b style="color:#b26a00">not found: ' + esc(miss.join(', ')) + '</b>' : '') + '. Type the kg used from each B/E (handwritten on the B/E copies).';
+  outDraw();
+}
+function dataUriBlob(u) { const b = atob(u.split(',')[1]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Blob([a], { type: 'application/pdf' }); }
+function outAddLine() { OUT.lines.push({ party: '', crates: '', kg: '', value: '', sets: '' }); outDraw(); }
+function outSplit() { // kg + value by number of crates in each line
+  const tot = OUT.lines.reduce((t, l) => t + ((l.crates.match(/\d+/g) || []).length), 0), net = num($('oNet').value), val = num($('oVal').value);
+  if (!tot) { toast('Type the crate numbers of each party first'); return; }
+  let kgLeft = net, vLeft = val;
+  OUT.lines.forEach((l, i) => { const n = (l.crates.match(/\d+/g) || []).length, last = i === OUT.lines.length - 1;
+    l.kg = last ? r2(kgLeft) : r2(net * n / tot); l.value = last ? r2(vLeft) : r2(val * n / tot); kgLeft -= l.kg; vLeft -= l.value; l.sets = outCages(l.kg); });
+  outDraw();
+}
+function outDraw() {
+  const opts = sel => '<option value="">– pick –</option>' + outParties().map(p => `<option ${p.Name === sel ? 'selected' : ''}>${esc(p.Name)}</option>`).join('');
+  $('oLines').innerHTML = OUT.lines.map((l, i) => `<tr><td><select onchange="OUT.lines[${i}].party=this.value;outCheck()">${opts(l.party)}</select></td>
+    <td><input value="${esc(l.crates)}" oninput="OUT.lines[${i}].crates=this.value" placeholder="78, 79, 80"></td>
+    <td><input class="num" value="${esc(l.kg)}" oninput="OUT.lines[${i}].kg=this.value;outCheck()"></td>
+    <td><input class="num" value="${esc(l.value)}" oninput="OUT.lines[${i}].value=this.value;outCheck()"></td>
+    <td><input class="num" value="${esc(l.sets)}" oninput="OUT.lines[${i}].sets=this.value"></td>
+    <td>${OUT.lines.length > 1 ? `<button class="link" onclick="OUT.lines.splice(${i},1);outDraw()">remove</button>` : ''}</td></tr>`).join('');
+  $('oSrc').innerHTML = OUT.srcs.map((s, i) => { const b = bill(s.be);
+    return `<tr><td><input list="beList" value="${esc(s.be)}" placeholder="type B/E number" onchange="outBe(${i},this.value)" style="min-width:220px">${b ? `<div class="muted" style="font-size:11px">${esc(b.date)} · ${esc(b.supplier)}</div>` : ''}</td>
+      <td class="num">${b ? f0(b.balance) : ''}</td>
+      <td><input class="num" value="${esc(s.kg)}" oninput="OUT.srcs[${i}].kg=this.value;outCheck()"></td>
+      <td><input type="checkbox" ${s.local ? 'checked' : ''} onchange="OUT.srcs[${i}].local=this.checked"></td>
+      <td><button class="link" onclick="OUT.srcs.splice(${i},1);outDraw()">remove</button></td></tr>`; }).join('');
+  outCheck();
+}
+function outBe(i, v) {
+  v = v.replace(/\s+/g, ''); let b = bill(v);
+  if (!b && v) { const m = B.bills.filter(x => x.be.indexOf(v) > -1); if (m.length === 1) b = m[0]; else toast(m.length ? m.length + ' B/Es match – type more digits' : 'No B/E ' + v + ' in Import Goods'); }
+  OUT.srcs[i].be = b ? b.be : v; if (b) OUT.srcs[i].local = !!b.localDefault;
+  const blank = OUT.srcs.filter(s => !num(s.kg)); if (b && blank.length === 1 && blank[0] === OUT.srcs[i]) OUT.srcs[i].kg = r2(num($('oNet').value) - OUT.srcs.reduce((t, s) => t + num(s.kg), 0));
+  outDraw();
+}
+function outCheck() {
+  const net = num($('oNet').value), val = num($('oVal').value);
+  const lk = OUT.lines.reduce((t, l) => t + num(l.kg), 0), lv = OUT.lines.reduce((t, l) => t + num(l.value), 0), sk = OUT.srcs.reduce((t, s) => t + num(s.kg), 0);
+  const bad = [];
+  if (!net) bad.push('net kg missing');
+  if (Math.abs(lk - net) > 1) bad.push('parties kg ' + f0(lk) + ' ≠ net ' + f0(net));
+  if (Math.abs(lv - val) > 1) bad.push('parties value ' + f2(lv) + ' ≠ total ' + f2(val));
+  if (Math.abs(sk - net) > 1) bad.push('B/E kg ' + f0(sk) + ' ≠ net ' + f0(net));
+  if (OUT.lines.some(l => !l.party)) bad.push('pick the party');
+  OUT.srcs.forEach(s => { const b = bill(s.be); if (s.be && !b) bad.push('B/E ' + s.be + ' not in Import Goods'); else if (b && num(s.kg) > b.balance + 0.001) bad.push('B/E ' + beSuffix(s.be) + ' has only ' + f0(b.balance) + ' kg'); });
+  $('oChk').innerHTML = bad.length ? '<span style="color:#b26a00">⚠ ' + esc(bad.join(' · ')) + '</span>' : '<span style="color:#1b7a3a">✓ Net ' + f0(net) + ' kg = parties = B/Es · value AED ' + f2(val) + '</span>';
+  $('oSave').disabled = bad.length > 0;
+}
+function outSave() {
+  const docNo = $('oNo').value.trim();
+  const lines = OUT.lines.map(l => { const p = B.parties.find(x => x.Name === l.party) || {}; return { note: p['Export Goods note'] || l.party, crates: l.crates, kg: num(l.kg), value: num(l.value), sets: num(l.sets) }; });
+  const srcs = OUT.srcs.filter(s => s.be && num(s.kg)).map(s => ({ be: s.be, kg: num(s.kg), local: !!s.local }));
+  modal(`<h3 style="margin-top:0">Save ${esc(docNo)} to Export Goods?</h3>
+    ${lines.map(l => `<div>${esc(l.note)} · ${esc(l.crates)} · ${f0(l.kg)} kg · AED ${f2(l.value)}</div>`).join('')}
+    <div style="margin-top:6px">B/Es: ${srcs.map(s => esc(beSuffix(s.be)) + ' = ' + f0(s.kg) + ' kg').join(', ') || 'none'}</div>
+    <p class="muted">Fills the Export Goods row(s) of ${esc(docNo)} (adds rows when missing), lowers the Import Goods balances and links the PDF as "Access File".</p>`, async () => {
+    $('oSave').disabled = true; $('oRes').textContent = 'Saving…';
+    try {
+      const r = await call('saveOutside', { docNo: docNo, date: $('oDate').value, exportBe: $('oExBe').value.trim(), po: $('oPo').value, lines: lines, sources: srcs,
+        gross: num($('oGross').value), packages: num($('oPk').value), crates: $('oCr').value, pdf: OUT.dataUri }, PIN);
+      $('oRes').innerHTML = `<span class="ok">✓ ${esc(r.docNo)} saved – Export Goods row ${r.rows.join(', ')} · ${f0(r.net)} kg · AED ${f2(r.value)}</span>` + (r.link ? ` · <a class="link" target="_blank" href="${esc(r.link)}">PDF in Drive</a>` : '');
+      await reboot(); loadRecent();
+    } catch (e) { $('oRes').innerHTML = '<span style="color:#b00020">Not saved: ' + esc(e.message || e) + '</span>'; $('oSave').disabled = false; }
+  });
 }
 
 /* ---- one loading permission for several exits leaving the same day ---- */
