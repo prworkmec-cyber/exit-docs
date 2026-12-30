@@ -1203,6 +1203,18 @@ function syncLot() {
   if (!cust) $('fLot').value = '';
 }
 function tplFix(name, t) {
+  if (name === 'Commercial Invoice') { // customer with "Sold to": same buyer / delivery blocks as the delivery note
+    t = t.replace('Goss Weight', 'Gross Weight');
+    t = t.replace('<td class="v">to.</td>', '<td class="v" style="white-space:pre-line">{{#dnSold}}GOODS SOLD TO: {{dnSold}}{{/dnSold}}{{^dnSold}}to.{{/dnSold}}</td>');
+    t = t.replace(/(<td rowspan="4" class="c" style="font-weight:bold)(">)\{\{party\.Name\}\}(<\/td>)/,
+      '$1;white-space:pre-line$2{{#dnSold}}DELIVERY TO:\n{{party.Name}}\n<span style="font-weight:normal">{{dnDelAddr}}</span>{{/dnSold}}{{^dnSold}}{{party.Name}}{{/dnSold}}$3');
+    return t;
+  }
+  if (name === 'Packing List') {
+    t = t.replace(/(vertical-align:top">)WORKMEC FZE\s*SHARJAH, UAE(<\/td>)/, '$1{{#dnSold}}{{dnSold}}{{/dnSold}}{{^dnSold}}WORKMEC FZE\nSHARJAH, UAE{{/dnSold}}$2');
+    t = t.replace(/DELIVER TO,\s*\{\{party\.Name\}\}\s*\{\{party\.Address\}\}/, 'DELIVER TO,\n{{party.Name}}\n{{#dnSold}}{{dnDelAddr}}{{/dnSold}}{{^dnSold}}{{party.Address}}{{/dnSold}}');
+    return t;
+  }
   if (name !== 'Delivery Note') return t;
   t = t.replace('<td class="g lb">Consignee name goods deliver to:</td>',
     '<td class="g lb">{{#dnSold}}CLIENT, CONSIGEE AND DESTINATION OF THE GOODS:{{/dnSold}}{{^dnSold}}Consignee name goods deliver to:{{/dnSold}}</td>');
