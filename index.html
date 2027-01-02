@@ -244,7 +244,7 @@ td.num,th.num{text-align:right}
       <span class="sp" style="flex:1"></span>
       <button class="btn sec" onclick="openCombLp()">📄 Loading permission for several exits</button>
       <button class="btn sec" onclick="openBePage1(usedBes())">🖨 B/E copies (page 1)</button>
-      <button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
+      <button class="btn sec" onclick="editLayout()" title="Change the layout of this document like in Word">✏️ Edit layout</button><button class="btn sec" onclick="printAll(null,[CUR_DOC])">Print this document</button>
       <button class="btn" id="genBtn" onclick="askGenerate()">Generate &amp; save</button>
     </div>
     <div class="row" style="margin-top:8px;gap:16px">
@@ -326,9 +326,11 @@ td.num,th.num{text-align:right}
 <section id="pgTpl" style="display:none">
   <div class="card"><h3>Edit document layout</h3>
     <div class="row">
-      <div style="width:220px"><select id="tplSel" onchange="loadTpl()"></select></div>
-      <button class="btn" onclick="saveTpl()">Save for everyone</button>
-      <button class="btn sec" onclick="resetTpl()">Reset to original</button>
+      <div style="width:200px"><select id="tplSel" onchange="loadTpl()"></select></div>
+      <div style="width:280px"><select id="tplFor" onchange="loadTpl()" title="Whose layout you are editing"></select></div>
+      <button class="btn" onclick="saveTpl(true)" title="Only this customer / coater gets this layout">Save for this customer only</button>
+      <button class="btn sec" onclick="saveTpl(false)" title="Every customer without their own layout gets this">Save as global default</button>
+      <button class="btn sec" onclick="resetTpl()">Reset</button>
       <button class="btn sec" id="codeBtn" onclick="toggleCode()">Code view</button>
       <span id="tplDirty" class="warn"></span>
     </div>
@@ -341,6 +343,9 @@ td.num,th.num{text-align:right}
       <button title="Align left" onclick="ed('justifyLeft')">⯇</button><button title="Centre" onclick="ed('justifyCenter')">≡</button><button title="Align right" onclick="ed('justifyRight')">⯈</button>
       <span class="sep"></span>
       <button title="Add a table row below the cursor" onclick="rowAdd()">Row +</button><button title="Delete the table row at the cursor" onclick="rowDel()">Row −</button>
+      <button title="Add a column right of the cursor" onclick="colAdd()">Col +</button><button title="Delete the column at the cursor" onclick="colDel()">Col −</button>
+      <button title="Merge this cell with the one on its right" onclick="cellMerge()">Merge →</button><button title="Split a merged cell" onclick="cellSplit()">Split</button>
+      <button title="Make this column wider" onclick="colWidth(1)">Wider</button><button title="Make this column narrower" onclick="colWidth(-1)">Narrower</button>
       <span class="sep"></span>
       <select id="fldSel" title="Insert a field at the cursor" onchange="insertField(this.value);this.selectedIndex=0"></select>
     </div>
@@ -526,7 +531,8 @@ function initForm() {
     `<option value="${i}">${esc(o.po)} · ${esc(o.project)} · ${esc(o.status)}${o.profile ? '' : ' (no profile)'}</option>`).join('');
   const q = B.orders.findIndex(o => o.profile);
   if (q > -1) $('fOrder').value = q;
-  $('tplSel').innerHTML = Object.keys(B.templates).map(k => `<option>${esc(k)}</option>`).join('');
+  $('tplSel').innerHTML = Object.keys(B.templates).filter(k => k.indexOf(' @ ') < 0).map(k => `<option>${esc(k)}</option>`).join('');
+  fillTplFor();
   onOrder(); onKind();
 }
 
@@ -931,6 +937,7 @@ function buildData(docNo, isTest) {
     pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
     totals: { packages: P.pkgs.length, sets, parts, qty: parts, net: f2(net), tare: f2(tareT), gross: f2(net + tareT), value: f2(val.value), duty: f2(val.duty) },
     raw: { net, gross: r2(net + tareT), sets, parts, value: val.value },
+    selParty: pa.Name || '',
     ...innoData(pa, pr, its, totalsQty, val, allKg, net, tareT)
   };
 }
@@ -1322,6 +1329,8 @@ function pageHtml(name, d) {
     d = Object.assign({}, d, { party: d.innoParty, dnSold: d.innoSoldTo, dnDelAddr: d.innoDelAddr, lpDest: 'ABU DHABI', hsCode: '73269099' });
     if (name === 'Commercial Invoice') tpl = INNO_INV;
   }
+  const own = d.selParty && B.templates[name + ' @ ' + d.selParty]; // the customer's own layout (Templates tab) wins
+  if (own) tpl = own;
   return `<div class="pg" data-doc="${esc(name)}" style="position:relative;width:210mm;height:297mm;box-sizing:border-box;padding:10mm;overflow:hidden;background:#fff">`
     + render(tpl, d) + overlays(name) + '</div>';
 }
@@ -1499,7 +1508,7 @@ function exportBE(docNo) {
       $('addOk').disabled = false;
     });
 }
-function confirmLeave() { toast('Template changes not saved – press "Save for everyone" or "Reset" first', 5000); return false; }
+function confirmLeave() { toast('Layout changes not saved – press "Save for this customer only", "Save as global default" or "Reset" first', 5000); return false; }
 /* ================= IMPORT B/E: balances, ledger, history ================= */
 const beSuffix = be => String(be).replace(/\s+/g, '').split('-').pop();
 const parseD = t => { const m = String(t || '').match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/); return m ? new Date(+(m[3].length === 2 ? '20' + m[3] : m[3]), m[2] - 1, +m[1]) : null; };
@@ -2144,7 +2153,7 @@ function fromEditor() {
   return body.innerHTML.replace(/<!--WKM:([#^\/])([\w.]+)-->/g, '{{$1$2}}');
 }
 function loadTpl() {
-  const name = $('tplSel').value, tpl = B.templates[name] || '';
+  const name = $('tplSel').value, tpl = tplStart(name, $('tplFor').value);
   $('fldSel').innerHTML = '<option>Insert field…</option>' + FIELDS.map(f => `<option value="${f[0]}">${esc(f[1])}</option>`).join('');
   TPL_DIRTY = false; $('tplDirty').textContent = '';
   $('tplText').value = tpl;
@@ -2203,18 +2212,96 @@ function toggleCode() {
   CODE_MODE = !CODE_MODE;
   $('tplEd').style.display = CODE_MODE ? 'none' : ''; $('tplText').style.display = CODE_MODE ? '' : 'none';
   $('tbar').style.opacity = CODE_MODE ? .4 : 1; $('codeBtn').textContent = CODE_MODE ? 'Design view' : 'Code view';
-  if (!CODE_MODE) { const keep = TPL_DIRTY, name = $('tplSel').value, saved = B.templates[name]; B.templates[name] = $('tplText').value; loadTpl(); B.templates[name] = saved; if (keep) markDirty(); }
+  if (!CODE_MODE) { const keep = TPL_DIRTY, name = tplKey(), had = name in B.templates, saved = B.templates[name]; B.templates[name] = $('tplText').value; loadTpl(); if (had) B.templates[name] = saved; else delete B.templates[name]; if (keep) markDirty(); }
 }
-async function saveTpl() {
-  const n = $('tplSel').value, html = currentTpl();
-  try { await call('saveTemplate', n, html, PIN); B.templates[n] = html; TPL_DIRTY = false; $('tplDirty').textContent = ''; toast('Saved – all admins now get this layout'); refresh(); }
-  catch (e) { toast(e.message || e, 6000); }
+function tplKey(forParty) { const p = forParty == null ? $('tplFor').value : forParty; return $('tplSel').value + (p ? ' @ ' + p : ''); }
+function fillTplFor() {
+  const cur = $('tplFor').value;
+  $('tplFor').innerHTML = '<option value="">Global default (all customers)</option>' + B.parties.map(p => {
+    const own = DOC_NAMES.some(n => B.templates[n + ' @ ' + p.Name]);
+    return `<option value="${esc(p.Name)}">${esc(p.Name)}${own ? ' ★ own layout' : ''}</option>`; }).join('');
+  $('tplFor').value = cur;
+}
+/** what the editor starts from: the customer's own layout, else what that customer gets today */
+function tplStart(name, party) {
+  if (party && B.templates[name + ' @ ' + party]) return B.templates[name + ' @ ' + party];
+  if (party && name === 'Commercial Invoice' && /INNOVATIVE/i.test(party)) return INNO_INV;
+  return party ? tplFix(name, B.templates[name] || '') : (B.templates[name] || '');
+}
+/** open the layout editor on the document and customer shown in the preview */
+function editLayout() {
+  if (TPL_DIRTY && !confirmLeave()) return;
+  tab('Tpl'); $('tplSel').value = CUR_DOC || 'Commercial Invoice'; fillTplFor(); $('tplFor').value = $('fParty').value || ''; loadTpl();
+}
+async function saveTpl(own) {
+  const party = $('tplFor').value;
+  if (own && !party) { toast('Pick the customer in the second box first – or use "Save as global default"', 6000); return; }
+  const n = own ? tplKey(party) : $('tplSel').value, html = currentTpl();
+  if ($('tplSel').value === 'Commercial Invoice') {
+    const miss = ['docNo', 'totals.value'].filter(f => html.indexOf('{{' + f + '}}') < 0);
+    if (miss.length) { toast('The blue box for ' + miss.join(' and ') + ' is missing – put it back (Insert field…) before saving', 7000); return; }
+  }
+  try {
+    await call('saveTemplate', n, html, PIN); B.templates[n] = html; TPL_DIRTY = false; $('tplDirty').textContent = ''; fillTplFor();
+    if (!own) $('tplFor').value = '';
+    toast(own ? 'Saved – only ' + party + ' gets this layout' : 'Saved as the global layout – every customer without their own layout gets it'); refresh();
+  } catch (e) { toast(e.message || e, 6000); }
 }
 function resetTpl() {
-  modal('Put <b>' + esc($('tplSel').value) + '</b> back to the original layout?', async () => {
+  const party = $('tplFor').value, key = tplKey();
+  if (party) {
+    if (!B.templates[key]) { toast(party + ' has no own layout – it uses the default'); return; }
+    modal('Remove the own layout of <b>' + esc(party) + '</b>? It goes back to the default.', async () => {
+      await call('saveTemplate', key, '', PIN); delete B.templates[key]; fillTplFor(); loadTpl(); refresh(); toast('Own layout removed');
+    });
+    return;
+  }
+  modal('Put the global <b>' + esc($('tplSel').value) + '</b> back to the original layout?', async () => {
     const html = await call('resetTemplate', $('tplSel').value, PIN);
     B.templates[$('tplSel').value] = html; loadTpl(); refresh(); toast('Reset done');
   });
+}
+function curCell() {
+  const sel = $('tplEd').contentWindow.getSelection();
+  if (!sel || !sel.anchorNode) return null;
+  const n = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+  return n.closest ? n.closest('td,th') : null;
+}
+/** column index of a cell counting colspans */
+function colIdx(td) { let i = 0; for (let c = td.previousElementSibling; c; c = c.previousElementSibling) i += c.colSpan || 1; return i; }
+function cellAt(tr, idx) { let i = 0; for (const c of tr.children) { const s = c.colSpan || 1; if (idx < i + s) return c; i += s; } return null; }
+function colAdd() {
+  const td = curCell(); if (!td) { toast('Click inside a table cell first'); return; }
+  const tb = td.closest('table'), idx = colIdx(td) + (td.colSpan || 1) - 1;
+  tb.querySelectorAll('tr').forEach(tr => { const c = cellAt(tr, idx); if (!c) return; const n = c.ownerDocument.createElement(c.tagName); n.innerHTML = '&nbsp;'; n.style.cssText = c.style.cssText; if ((c.colSpan || 1) > 1 && c !== td) c.colSpan++; else c.after(n); });
+  const cg = tb.querySelector('colgroup'); if (cg) { const cols = cg.children, c = cols[Math.min(idx, cols.length - 1)]; if (c) { const w = parseFloat(c.style.width) || 10, n = c.cloneNode(); c.style.width = (w / 2) + '%'; n.style.width = (w / 2) + '%'; c.after(n); } }
+  tplPreview(true);
+}
+function colDel() {
+  const td = curCell(); if (!td) { toast('Click inside a table cell first'); return; }
+  if (td.querySelector('.fld') && /docNo|totals\.value/.test(td.textContent)) { toast('This column holds the invoice number or value – move that field first', 6000); return; }
+  const tb = td.closest('table'), idx = colIdx(td);
+  tb.querySelectorAll('tr').forEach(tr => { const c = cellAt(tr, idx); if (!c) return; if ((c.colSpan || 1) > 1) c.colSpan--; else c.remove(); });
+  const cg = tb.querySelector('colgroup'); if (cg && cg.children[idx]) { const w = parseFloat(cg.children[idx].style.width) || 0; cg.children[idx].remove(); const nb = cg.children[Math.max(0, idx - 1)]; if (nb && w) nb.style.width = (parseFloat(nb.style.width) + w) + '%'; }
+  tplPreview(true);
+}
+function cellMerge() {
+  const td = curCell(); if (!td) { toast('Click inside a table cell first'); return; }
+  const nx = td.nextElementSibling; if (!nx) { toast('No cell on the right'); return; }
+  if (nx.textContent.trim()) td.innerHTML += ' ' + nx.innerHTML;
+  td.colSpan = (td.colSpan || 1) + (nx.colSpan || 1); nx.remove(); tplPreview(true);
+}
+function cellSplit() {
+  const td = curCell(); if (!td || (td.colSpan || 1) < 2) { toast('Click inside a merged cell first'); return; }
+  td.colSpan--; const n = td.ownerDocument.createElement(td.tagName); n.innerHTML = '&nbsp;'; n.style.cssText = td.style.cssText; td.after(n); tplPreview(true);
+}
+function colWidth(dir) {
+  const td = curCell(); if (!td) { toast('Click inside a table cell first'); return; }
+  const cg = td.closest('table').querySelector('colgroup'); if (!cg) { toast('This table has no column sizes – use Code view'); return; }
+  const idx = colIdx(td), c = cg.children[idx], nb = cg.children[idx + 1] || cg.children[idx - 1]; if (!c || !nb) return;
+  const a = parseFloat(c.style.width), b = parseFloat(nb.style.width), step = 2 * dir;
+  if (a + step < 2 || b - step < 2) return;
+  c.style.width = (a + step) + '%'; nb.style.width = (b - step) + '%'; tplPreview(true);
 }
 </script>
 </body>
