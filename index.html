@@ -930,7 +930,26 @@ function buildData(docNo, isTest) {
     dnRows, plRows, invLines, pkgNosLabel, pkgNos,
     pkgSummary: kinds.map(k => P.pkgs.filter(p => p.carrier === k).length + ' ' + k.toLowerCase() + (P.pkgs.filter(p => p.carrier === k).length > 1 ? 's' : '')).join(' + '),
     totals: { packages: P.pkgs.length, sets, parts, qty: parts, net: f2(net), tare: f2(tareT), gross: f2(net + tareT), value: f2(val.value), duty: f2(val.duty) },
-    raw: { net, gross: r2(net + tareT), sets, parts, value: val.value }
+    raw: { net, gross: r2(net + tareT), sets, parts, value: val.value },
+    ...innoData(pa, pr, its, totalsQty, val, allKg, net, tareT)
+  };
+}
+/* Innovative exits: the final customer loads directly at Innovative, so the invoice, packing list and
+   loading permission are made out to Testori (brother's format, Jan 2027). The delivery note stays Innovative. */
+function innoData(pa, pr, its, totalsQty, val, allKg, net, tareT) {
+  const on = $('fKind').value === 'COATER' && /INNOVATIVE/i.test(pa.Name || '') && !isExport();
+  if (!on) return { innoT: false };
+  const t = B.parties.find(p => /TESTORI/i.test(p.Name)) || { Name: 'TESTORI EMIRATES FILTRATION FACTORY LLC' };
+  const pc = r2((allKg || net) * Number(B.settings.PROD_RATE));
+  return {
+    innoT: true, innoParty: t,
+    innoSold: String(pr['Sold to'] || 'WORKMEC SPA\nVia Delle Industrie 1, 20874 BUSNAGO - MB - IT').replace(/\n/g, ' - '),
+    innoSoldTo: String(pr['Sold to'] || 'WORKMEC SPA').trim(),
+    innoAddr: "24°19'30''N 54°29'29''E\nMusaffah\nAbu Dhabi, U.A.E\nTRN 100281845600003",
+    innoDelAddr: String(t['Delivery address'] || t.Address || '').trim(),
+    innoPcKg: f0(allKg || net), innoPcRate: f2(Number(B.settings.PROD_RATE)), innoPcAmt: f2(pc), innoCifAmt: f2(val.value - pc),
+    innoItems: its.map((it, i) => ({ text: it.code + '\n' + it.desc + (totalsQty[i] ? '\n(' + totalsQty[i] + ' PCS)' : '') })),
+    innoPkgs: pad2(P.pkgs.length), innoNet: String(r2(net)), innoGross: String(r2(net + tareT))
   };
 }
 
@@ -1243,9 +1262,68 @@ function tplFix(name, t) {
   return t.replace(/<td style="height:5\.5mm;border-top:0"><\/td><td style="border-top:0"><\/td>/,
     '<td style="height:5.5mm;border-top:0;text-align:center;font-size:9pt">{{dnRefL}}</td><td style="border-top:0;text-align:center;font-size:9pt">{{dnRefR}}</td>');
 }
+const INNO_INV = `<style>
+.iv{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;color:#000;width:192mm;margin:9mm 0 0 0;font-size:10pt;position:relative}
+.iv table{border-collapse:collapse;width:100%;table-layout:fixed}
+.iv td{border:0.75pt solid #000;padding:0 3px;vertical-align:middle;line-height:1.2}
+.iv .lb{font-size:8pt}.iv .v{font-size:10pt;height:5.5mm}.iv .c{text-align:center}.iv .r{text-align:right}
+.iv .wm{position:absolute;top:100mm;left:0;width:100%;text-align:center;font-size:56px;color:rgba(200,0,0,.18);font-weight:bold;transform:rotate(-25deg)}
+.iv .nb{border-top:0;border-bottom:0}
+.ivfoot{position:absolute;left:0;right:0;bottom:9mm;text-align:center;font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;font-size:9pt}
+.ivpage{position:absolute;right:6mm;bottom:9mm;font-family:Calibri,Carlito,Arial,sans-serif;font-size:8pt}
+</style>
+<div class="iv">
+{{#isTest}}<div class="wm">TEST – NOT VALID</div>{{/isTest}}
+<div style="border:0.75pt solid #000;border-bottom:0">
+<img src="{{img.logo}}" style="width:96%;display:block;margin:2mm auto 0">
+<div style="height:6mm"></div>
+<div class="c" style="font-weight:bold;font-size:18pt;height:9mm;line-height:9mm">{{invHeading}}</div>
+<div style="height:3mm"></div>
+</div>
+<table>
+<colgroup><col style="width:27.4%"><col style="width:19.6%"><col style="width:53%"></colgroup>
+<tr><td class="lb">Document Number</td><td class="lb">Date of issued</td><td class="lb">CLIENT, CONSIGEE AND DESTINATION OF THE GOODS:</td></tr>
+<tr><td class="v c" rowspan="2">{{docNo}}</td><td class="v c" rowspan="2">{{dateLong}}</td><td style="font-size:10pt;height:9mm">SOLD TO: {{innoSold}}</td></tr>
+<tr></tr>
+<tr><td colspan="2" class="lb">Delivery Terms.</td><td class="v">CLIENT: {{party.Name}}</td></tr>
+<tr><td colspan="2" class="v">{{terms}}</td><td rowspan="5" style="vertical-align:top;padding-top:1.5mm;white-space:pre-line">{{party.Name}}
+{{innoAddr}}</td></tr>
+<tr><td colspan="2" class="lb">Freight.</td></tr>
+<tr><td colspan="2" class="v">{{freight}}</td></tr>
+<tr><td colspan="2" class="lb">Packing.</td></tr>
+<tr><td colspan="2" class="v">{{packing}}</td></tr>
+<tr><td colspan="2" class="c" style="font-size:7pt;height:5mm">{{projectTitle}}</td><td class="c" style="font-size:7pt">OUR REFERENCE: {{ourRef}}</td></tr>
+</table>
+<table style="margin-top:1mm">
+<colgroup><col style="width:8%"><col style="width:52%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:12%"></colgroup>
+<tr><td colspan="2" class="c" style="font-weight:bold;font-size:9pt;height:7mm;border-bottom:2pt double #000">Goods Description</td><td class="c" style="font-weight:bold;font-size:8pt;border-bottom:2pt double #000">Unit</td><td class="c" style="font-weight:bold;font-size:8pt;border-bottom:2pt double #000">Quantity</td><td class="c" style="font-weight:bold;font-size:8pt;border-bottom:2pt double #000">Unit Price AED</td><td class="c" style="font-weight:bold;font-size:8pt;border-bottom:2pt double #000">Amount in AED</td></tr>
+<tr><td class="c" style="height:6mm;border-bottom:0">Sr no</td><td class="c nb" style="vertical-align:top"><u>FILTER CAGE</u></td><td class="nb"></td><td class="nb"></td><td class="nb"></td><td class="nb"></td></tr>
+<tr><td class="c nb" style="vertical-align:top;padding-top:5mm">1</td>
+<td class="nb" style="vertical-align:top;padding-top:5mm;white-space:pre-line">PRODUCTION COST
+IMPORT GOODS CIF VALUE
+{{#innoItems}}{{text}}
+<span style="display:block;height:3mm"></span>{{/innoItems}}</td>
+<td class="c nb" style="vertical-align:top;padding-top:5mm">Kgs</td>
+<td class="c nb" style="vertical-align:top;padding-top:5mm">{{innoPcKg}}</td>
+<td class="c nb" style="vertical-align:top;padding-top:5mm">{{innoPcRate}}</td>
+<td class="r nb" style="vertical-align:top;padding-top:5mm">{{innoPcAmt}}<br>{{innoCifAmt}}</td></tr>
+<tr><td class="nb"></td>
+<td class="nb" style="height:{{invFill}}mm;vertical-align:bottom;line-height:1.6;padding-bottom:12mm">Goods Description: {{goodsShort}}<br>Net Weight Kgs: {{innoNet}}<br>Gross Weight Kgs: {{innoGross}}<br>Number of Packages: {{innoPkgs}}<br>Country of origin: U.A.E - Free Zone<br>Tariff Customs HS Code: {{hsCode}}<br>Crated No: {{pkgNos}}</td>
+<td class="nb"></td><td class="nb"></td><td class="nb"></td><td class="nb"></td></tr>
+<tr><td colspan="2" style="font-weight:bold;font-size:8pt;height:6mm">VALUE FOR CUSTOMS DECLARATION ONLY</td><td colspan="3" class="r" style="font-weight:bold">Total Amount In AED</td><td class="r" style="font-weight:bold;font-size:11pt">{{totals.value}}</td></tr>
+</table>
+</div>
+<div class="ivfoot">WORKMEC FZE - WAREHOUSE {{warehouse}} - P.O. Box: 49591 - Hamriyah Free Zone - (Sharjah) U.A.E<br>{{footerContact}} – TRN Number: 100012760300003</div>
+<div class="ivpage">Page 1/1</div>
+`;
 function pageHtml(name, d) {
+  let tpl = tplFix(name, B.templates[name] || '');
+  if (d.innoT && name !== 'Delivery Note') {
+    d = Object.assign({}, d, { party: d.innoParty, dnSold: d.innoSoldTo, dnDelAddr: d.innoDelAddr, lpDest: 'ABU DHABI', hsCode: '73269099' });
+    if (name === 'Commercial Invoice') tpl = INNO_INV;
+  }
   return `<div class="pg" data-doc="${esc(name)}" style="position:relative;width:210mm;height:297mm;box-sizing:border-box;padding:10mm;overflow:hidden;background:#fff">`
-    + render(tplFix(name, B.templates[name] || ''), d) + overlays(name) + '</div>';
+    + render(tpl, d) + overlays(name) + '</div>';
 }
 function setOn(k, on) { const pos = getPos(CUR_DOC); pos[k].on = !!on; putPos(CUR_DOC, pos); showDoc(CUR_DOC); }
 function showDoc(name) {
