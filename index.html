@@ -951,7 +951,7 @@ function restoreDraft() {
   if (oi < 0) return;
   RESTORING = true;
   $('fOrder').value = oi; onOrder();
-  fillInvTypes(d.f.fInvType); fillKinds(d.f.fKind); onKind();
+  fillInvTypes(/^(COMMERCIAL INVOICE|INVOCE)$/.test(d.f.fInvType) ? 'INVOICE' : d.f.fInvType); fillKinds(d.f.fKind); onKind();
   $('fParty').value = d.f.fParty; onParty();
   DRAFT_FIELDS.forEach(id => { if (d.f[id] != null) setVal(id, d.f[id]); });
   P.pkgs = d.pkgs; P.srcs = d.srcs || []; REQ_ID = d.reqId || '';
@@ -1050,7 +1050,7 @@ function copyApp(k, edit) {
     $('editBar').style.display = 'block'; $('nextNo').textContent = r.no + ' (editing)';
   }
   if (!setOrderPo(p.po)) { toast('Order ' + p.po + ' is not open any more – pick the order'); }
-  fillInvTypes(p.invType); fillKinds(p.kind); onKind();
+  fillInvTypes(/^(COMMERCIAL INVOICE|INVOCE)$/.test(p.invType) ? 'INVOICE' : p.invType); fillKinds(p.kind); onKind(); // always INVOICE (Haroon, Jan 2027)
   if (p.party && p.party.Name) {
     fillParties(p.party.Name);
     if ($('fParty').value !== p.party.Name) { const pt = B.parties.find(x => x.Name === p.party.Name); if (pt) { fillKinds(pt.Type); onKind(); fillParties(pt.Name); } }
@@ -1722,8 +1722,8 @@ async function outFile(f) {
 function outFill(pages) {
   const t1 = pages[0] || '', all = pages.join('\n');
   const g = (re, t) => { const m = (t || t1).match(re); return m ? m[1] : ''; };
-  const no = t1.match(/(\d{4})\s*[-–.]\s*WKM\s*[-–.]\s*(\d{4})/i);
-  $('oNo').value = no ? no[1] + '-WKM-' + no[2] : '';
+  const no = t1.match(/(\d{4})\s*[-–.]\s*WKM\s*[-–.]\s*(\d{4})/i), no2 = t1.match(/WKM\s*[-–.]\s*(\d{3})\s*[-–.]\s*(\d{4})/i);
+  $('oNo').value = no2 ? 'WKM-' + no2[1] + '-' + no2[2] : no ? no[1] + '-WKM-' + no[2] : '';
   const M = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
   let d = t1.match(/(\d{1,2})\s*[-\s]\s*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s*[-\s]\s*(\d{4})/i), dt = '';
   if (d) dt = d[3] + '-' + pad2(M[d[2].toUpperCase()]) + '-' + pad2(d[1]);
@@ -1801,7 +1801,7 @@ function outCheck() {
   if (Math.abs(sk - net) > 1) bad.push('B/E kg ' + f0(sk) + ' ≠ net ' + f0(net));
   if (OUT.lines.some(l => !l.party)) bad.push('pick the party');
   if (!OUT.srcs.length || OUT.srcs.some(s => !s.be)) bad.push('type the import B/E');
-  if (!/^\d{4}-WKM-\d{4}$/.test($('oNo').value.trim())) bad.push('invoice no like 0065-WKM-2026');
+  if (!/^(\d{4}-WKM|WKM-\d{3})-\d{4}$/.test($('oNo').value.trim())) bad.push('invoice no like WKM-001-2027');
   OUT.srcs.forEach(s => { const b = bill(s.be); if (s.be && !b) bad.push('B/E ' + s.be + ' not in Import Goods'); else if (b && num(s.kg) > b.balance + 0.001) bad.push('B/E ' + beSuffix(s.be) + ' has only ' + f0(b.balance) + ' kg'); });
   $('oChk').innerHTML = bad.length ? '<span style="color:#b26a00">⚠ ' + esc(bad.join(' · ')) + '</span>' : '<span style="color:#1b7a3a">✓ Net ' + f0(net) + ' kg = parties = B/Es · value AED ' + f2(val) + '</span>';
   $('oSave').disabled = bad.length > 0;
